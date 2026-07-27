@@ -18,8 +18,8 @@ function createWindow() {
   const mainWindow = new BrowserWindow({
     width: 1000,
     height: 744,
-    minHeight: 335,
-    minWidth: 450,
+    minWidth: 650,
+    minHeight: 484,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
