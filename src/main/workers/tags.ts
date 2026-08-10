@@ -45,33 +45,66 @@ const pascalCase = (input: string): string => {
 async function loadWebpage(link: string) {
   let genres: string[] = [];
 
-  try {
-    const response = await fetch(link);
+  let result = false;
+  let pass = false;
+  let retryAttempts = 0;
+  let error = '';
 
-    if (!response.ok) {
-      throw new Error(`HTTP error! Status: ${response.status}`);
-    }
+  let currentLink = link;
 
-    const data = await response.text();
-    const $ = cheerio.load(data);
-    const $data = $('.tags-list:first').find('li');
+  while (true) {
+    console.log('loop');
 
-    // select iterator at beginning of tags list
-    let $curr = $data.first();
-    for (let i = 0; i < $data.length; i++) {
-      let genre = $curr.text();
-      var hasNumber = /\d/;
-      // if tag name is not a number AND is not in ignore list,
-      if (!hasNumber.test(genre) && !ignoredGenres.has(genre.replaceAll(' ', ''))) {
-        // convert to pascal case
-        genres.push(pascalCase(genre));
+    try {
+      console.log('loading...', currentLink);
+      const response = await fetch(currentLink);
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! Status: ${response.status}`);
       }
-      // continue iterating through tags
-      $curr = $curr.next();
+
+      pass = true;
+      const data = await response.text();
+      const $ = cheerio.load(data);
+      const $data = $('.tags-list:first').find('li');
+
+      // select iterator at beginning of tags list
+      let $curr = $data.first();
+      for (let i = 0; i < $data.length; i++) {
+        let genre = $curr.text();
+        var hasNumber = /\d/;
+        // if tag name is not a number AND is not in ignore list,
+        if (!hasNumber.test(genre) && !ignoredGenres.has(genre.replaceAll(' ', ''))) {
+          // convert to pascal case
+          genres.push(pascalCase(genre));
+        }
+        // continue iterating through tags
+        $curr = $curr.next();
+      }
+    } catch (e) {
+      retryAttempts++;
+      pass = false;
+      const newLink = e.input;
+      console.log('newLink', newLink);
+      if (newLink !== undefined) {
+        console.log('not undefined');
+        currentLink = 'https://www.last.fm' + e.input;
+        console.log('link = https://www.last.fm' + e.input);
+      }
     }
-  } catch (error) {
-    console.error('Fetch failed:', error);
+
+    console.log('pass', pass);
+    console.log('retryAttempts', retryAttempts);
+    if (pass || retryAttempts > maxRetryAttempts) {
+      if (!pass) {
+        console.log('fail with error', error);
+      } else {
+        console.log('pass');
+      }
+      break;
+    }
   }
+
   return genres;
 }
 
@@ -95,61 +128,26 @@ function parseFolderName(folder: string) {
 
 async function getGenres(link: string) {
   let result = false;
-  let pass = false;
-  let retryAttempts = 0;
-  let error = '';
 
-  while (true) {
-    console.log('loop');
-    try {
-      console.log('loading...', link);
-      await loadWebpage(
-        link
-        //   , {
-        //   lowerCaseTags: true,
-        //   lowerCaseAttributeNames: true
-        // }
-      ).then((data) => {
-        currentGenres = '';
-        data.sort();
-        for (let i = 0; i < data.length; i++) {
-          if (i > 0) {
-            currentGenres += genreSeparator;
-          }
-          currentGenres += data[i].trim();
-        }
-
-        pass = true;
-        result = true;
-      });
-    } catch (e) {
-      retryAttempts++;
-      pass = false;
-      error = e;
-      // console.log('error', e);
-      const newLink = e.input;
-      console.log('newLink', newLink);
-      if (newLink !== undefined) {
-        console.log('not undefined');
-        link = 'https://www.last.fm' + e.input;
-        console.log('link = https://www.last.fm' + e.input);
+  await loadWebpage(
+    link
+    //   , {
+    //   lowerCaseTags: true,
+    //   lowerCaseAttributeNames: true
+    // }
+  ).then((data) => {
+    console.log('data', data);
+    currentGenres = '';
+    data.sort();
+    for (let i = 0; i < data.length; i++) {
+      if (i > 0) {
+        currentGenres += genreSeparator;
       }
-      // else {
-      //   break;
-      // }
+      currentGenres += data[i].trim();
     }
 
-    console.log('pass', pass);
-    console.log('retryAttempts', retryAttempts);
-    if (pass || retryAttempts > maxRetryAttempts) {
-      if (!pass) {
-        console.log('fail with error', error);
-      } else {
-        console.log('pass');
-      }
-      break;
-    }
-  }
+    result = true;
+  });
 
   return result;
 }
