@@ -16,7 +16,8 @@ let mainWindow: WebContents;
 let EXIT_FLAG = false;
 
 const savedGenres = new Map();
-const genreSeparator = ', ';
+//TODO: env or global variable
+const genreSeparator = '%';
 let ignoredGenres = new Set();
 
 const count = 9999;
@@ -41,71 +42,155 @@ const pascalCase = (input: string): string => {
   return newString;
 };
 
-// load data from given last.fm link using cheerio
-async function loadWebpage(link: string) {
-  let genres: string[] = [];
+async function fetchURL(baseUrl, params, attempt) {
+  // console.log('baseUrl', baseUrl);
+  // console.log('params', params);
 
-  let result = false;
-  let pass = false;
-  let retryAttempts = 0;
-  let error = '';
-
-  let currentLink = link;
-
-  while (true) {
-    console.log('loop');
-
-    try {
-      console.log('loading...', currentLink);
-      const response = await fetch(currentLink);
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! Status: ${response.status}`);
-      }
-
-      pass = true;
-      const data = await response.text();
-      const $ = cheerio.load(data);
-      const $data = $('.tags-list:first').find('li');
-
-      // select iterator at beginning of tags list
-      let $curr = $data.first();
-      for (let i = 0; i < $data.length; i++) {
-        let genre = $curr.text();
-        var hasNumber = /\d/;
-        // if tag name is not a number AND is not in ignore list,
-        if (!hasNumber.test(genre) && !ignoredGenres.has(genre.replaceAll(' ', ''))) {
-          // convert to pascal case
-          genres.push(pascalCase(genre));
-        }
-        // continue iterating through tags
-        $curr = $curr.next();
-      }
-    } catch (e) {
-      retryAttempts++;
-      pass = false;
-      const newLink = e.input;
-      console.log('newLink', newLink);
-      if (newLink !== undefined) {
-        console.log('not undefined');
-        currentLink = 'https://www.last.fm' + e.input;
-        console.log('link = https://www.last.fm' + e.input);
-      }
+  const key = 'DggAfNLHOQkhyRuYaUQJ';
+  const secret = 'NhXUmVrTiGfElZQpoHEKoDGyKZZSpmVS';
+  const response = await fetch(`${baseUrl}${params}`, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: `Discogs key=${key.trim()}, secret=${secret.trim()}`,
+      'User-Agent': 'AutoTag/1.0.0 (contact: mitchgoertzen@gmail.com)'
     }
+  });
 
-    console.log('pass', pass);
-    console.log('retryAttempts', retryAttempts);
-    if (pass || retryAttempts > maxRetryAttempts) {
-      if (!pass) {
-        console.log('fail with error', error);
-      } else {
-        console.log('pass');
-      }
-      break;
-    }
+  // console.log('response', response);
+
+  // console.log('\n');
+  const data = await response.json();
+  let tags: string[] = [];
+
+  // console.log('data', data);
+  if (data.results.length > 0) {
+    //   console.log('data.results.length', data.results.length);
+    const genres = data.results[0].genre;
+    const styles = data.results[0].style;
+    // console.log('1');
+    // console.log('genres', genres);
+    // console.log('styles', styles);
+
+    tags = Array.from(new Set<string>([...genres, ...styles]));
+  } else if (attempt < 1) {
+    // console.log('2');
+    // console.log('attempt', attempt);
+    // console.log('retrying once');
+    const newParams = params;
+    newParams.set('type', 'release');
+    tags = await fetchURL(baseUrl, newParams, ++attempt);
+  } else {
+    // console.log('3');
+    console.log('failed');
   }
 
-  return genres;
+  // console.log('4');
+  return tags;
+}
+
+// load data from given last.fm link using cheerio
+async function loadWebpage(artist: string, album: string) {
+  const key = 'DggAfNLHOQkhyRuYaUQJ';
+  const secret = 'NhXUmVrTiGfElZQpoHEKoDGyKZZSpmVS';
+  const baseUrl = `http://api.discogs.com/database/search?`;
+  const params = new URLSearchParams({
+    type: 'master',
+    artist: artist,
+    release_title: album,
+    key: key.trim(),
+    secret: secret.trim()
+  });
+
+  try {
+    let tags: string[] = await fetchURL(baseUrl, params, 0);
+
+    const genres: string[] = [];
+    if (tags !== undefined) {
+      for (let i = 0; i < tags.length; i++) {
+        var hasNumber = /\d/;
+
+        // if tag name is not a number AND is not in ignore list,
+        if (
+          !hasNumber.test(tags[i]) &&
+          !ignoredGenres.has(tags[i].replaceAll(' ', '').toLowerCase())
+        ) {
+          // convert to pascal case
+          //     console.log('push');
+          genres.push(pascalCase(tags[i]));
+        }
+      }
+    }
+    // console.log('displayedGenres', genres);
+
+    return genres;
+  } catch (error) {
+    console.error('Main process fetch error:', error);
+    throw error;
+  }
+
+  // let result = false;
+  // let pass = false;
+  // let retryAttempts = 0;
+  // let error = '';
+
+  // let currentLink = link;
+
+  // while (true) {
+  //   console.log('loop');
+
+  //   try {
+  //     console.log('loading...', currentLink);
+  //     const response = await fetch(currentLink);
+
+  //     // if (!response.ok) {
+  //     //   throw new Error(`HTTP error! Status: ${response.status}`);
+  //     // }
+
+  //     pass = true;
+  //     const data = await response.text();
+  //     console.log('data 1', data);
+  //     const $ = cheerio.load(data);
+  //     const $data = $('.tags-list:first').find('li');
+
+  //     // select iterator at beginning of tags list
+  //     let $curr = $data.first();
+  //     for (let i = 0; i < $data.length; i++) {
+  //       let genre = $curr.text();
+  //       var hasNumber = /\d/;
+  //       // if tag name is not a number AND is not in ignore list,
+  //       if (!hasNumber.test(genre) && !ignoredGenres.has(genre.replaceAll(' ', ''))) {
+  //         // convert to pascal case
+  //         genres.push(pascalCase(genre));
+  //       }
+  //       // continue iterating through tags
+  //       $curr = $curr.next();
+  //     }
+  //   } catch (e) {
+  //     retryAttempts++;
+  //     pass = false;
+  //     const newLink = e.input;
+  //     console.log('newLink', newLink);
+  //     if (newLink !== undefined) {
+  //       console.log('not undefined');
+  //       currentLink = 'https://www.last.fm' + e.input;
+  //       console.log('link = https://www.last.fm' + e.input);
+  //     }
+  //   }
+
+  //   console.log('pass', pass);
+  //   console.log('retryAttempts', retryAttempts);
+  //   if (pass || retryAttempts > maxRetryAttempts) {
+  //     if (!pass) {
+  //       console.log('fail with error', error);
+  //     } else {
+  //       console.log('pass');
+  //     }
+  //     break;
+  //   }
+  // }
+
+  // return genres;
 }
 
 //TODO: if more than one hyphen exists, save all version of artist - artist (eg. Dinosaur Pile-Up - albumname)
@@ -130,7 +215,8 @@ async function getGenres(link: string) {
   let result = false;
 
   await loadWebpage(
-    link
+    currentArist,
+    currentAlbum
     //   , {
     //   lowerCaseTags: true,
     //   lowerCaseAttributeNames: true
@@ -186,11 +272,11 @@ async function run(window: WebContents, filePath: string, userDataPath: string) 
   mainWindow = window;
 
   ignoredGenres = new Set(loadJsonFile(userDataPath));
-  let paths = [];
+  let paths: any[] = [];
   try {
     for (let i = 0; i < filePath.length; i++) {
       const currentFolder = await getFolders(filePath[i]);
-      console.log('curretnfolder:', currentFolder);
+      //console.log('curretnfolder:', currentFolder);
       //TODO: fix with ts
       paths = currentFolder!!.concat(paths);
     }
@@ -202,7 +288,7 @@ async function run(window: WebContents, filePath: string, userDataPath: string) 
 
 async function getFolders(filepath: string) {
   filepath = filepath + '\\';
-  console.log('getfolder filepath', filepath);
+  // console.log('getfolder filepath', filepath);
   const dir = await fs.promises.readdir(filepath, { withFileTypes: true });
   const folders = dir.filter((item) => !/(^|\/)\.[^\/\.]/g.test(item.name));
   const numFolders = folders.length;
@@ -225,7 +311,7 @@ async function getFolders(filepath: string) {
     const link = 'https://www.last.fm/music/' + artist + '/' + album;
     currentHash = generateHash(currFolder.name);
     const success = await getGenres(link).then((result) => {
-      console.log('genres loaded');
+      console.log('genres loaded\n');
       return result;
     });
     if (success) {
@@ -236,6 +322,7 @@ async function getFolders(filepath: string) {
           genres: savedGenres.get(currentHash)
         });
       } else {
+        console.log('currentGenres', currentGenres);
         mainWindow.send('recv-album', { title: currFolder.name, genres: currentGenres });
       }
     } else {
@@ -295,12 +382,22 @@ async function saveGenres(
     const genreMapEntry = genreMap.get(albumID);
     if (genreMapEntry !== undefined) {
       if (genreMapEntry.size > 0) {
-        const albumGenres = Array.from(genreMapEntry).join(', ');
+        const albumGenres = Array.from(genreMapEntry).join(',');
+        console.log('genreMapEntry', genreMapEntry);
+        console.log('albumGenres', albumGenres);
+        console.log(`Saving ${folder.album}`);
+
+        //  const folderFiles = getFiles(`${folder.path}${folder.album}/`);
+        //  const fileCOunt = folderFiles.;
+
+        // console.log(`file length:`, folderFiles);
+        let i = 0;
         for await (const file of getFiles(`${folder.path}${folder.album}/`)) {
           if (EXIT_FLAG) {
             break;
           } else {
             if (file.name !== 'cover.jpg') {
+              console.log('Saving file #', i++);
               const blob = await openAsBlob(file.path);
               const arrayBuffer = await blob.arrayBuffer();
               const mp3tag = new MP3Tag(arrayBuffer);
@@ -311,6 +408,8 @@ async function saveGenres(
             }
           }
         }
+
+        console.log(`${folder.album} has been saved`);
       }
     }
   }
