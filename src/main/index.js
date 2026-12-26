@@ -151,7 +151,7 @@ app.whenReady().then(() => {
     if (folderPath !== '') {
       run(window.webContents, folderPath, app.getPath('userData')).then((response) => {
         window.webContents.send('scan-complete', 'scan complete!');
-        console.log('scan response', response);
+        //console.log('scan response', response);
         folderPaths = response;
       });
     } else {

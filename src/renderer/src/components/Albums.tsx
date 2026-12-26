@@ -10,6 +10,8 @@ declare global {
   }
 }
 
+const genreSeparator = '%';
+
 function AlbumsScreen({ onEnd }) {
   const [scanComplete, setScanComplete] = useState<boolean>(false); // status of genre check for all albums
   const [saveEnabled, setSaveEnabled] = useState<boolean>(false); // save button will only be enabled if at least 1 folder has been scanned
@@ -65,7 +67,7 @@ function AlbumsScreen({ onEnd }) {
       const currentAlbums: any[] = [...scannedAlbums];
       let genreArray = [];
       if (album.genres) {
-        genreArray = album.genres.split(',');
+        genreArray = album.genres.split(genreSeparator);
       }
       //create id has for album
       const id = generateHash(album.title);
@@ -101,7 +103,7 @@ function AlbumsScreen({ onEnd }) {
 
   const renderGenres = useCallback((genres: string[], albumID: number) => {
     return genres.map((currGenre) => (
-      <div key={currGenre}>
+      <div key={currGenre} style={{}}>
         <GenreWidget
           title={ltrim(rtrim(currGenre))}
           onToggleIgnore={(genre, ignore) => {
@@ -141,7 +143,9 @@ function AlbumsScreen({ onEnd }) {
           <div
             className="genreRow"
             style={{
-              display: 'flex'
+              display: 'flex',
+              justifyContent: 'space-evenly',
+              gap: 20
             }}
           >
             {renderGenres(genres, id)}
