@@ -248,6 +248,7 @@ async function getDefaultGenres(filepath: string) {
       const mp3tag = new MP3Tag(arrayBuffer);
       mp3tag.read();
       savedGenres.set(currentHash, mp3tag.tags.v2!!.TCON);
+      console.log('file info', mp3tag);
       break;
     }
   }
