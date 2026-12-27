@@ -2,8 +2,8 @@ function Footer() {
   return (
     <ul className="footer">
       <li>
-        <a className="info-footer" target="_blank" rel="noreferrer" href="https://www.last.fm/">
-          tags generated from last.fm
+        <a className="info-footer" target="_blank" rel="noreferrer" href="https://www.discogs.com/">
+          tags generated from discogs
         </a>
       </li>
       <li>

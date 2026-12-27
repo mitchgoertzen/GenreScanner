@@ -89,7 +89,7 @@ async function fetchURL(baseUrl, params, attempt) {
   return tags;
 }
 
-// load data from given last.fm link using cheerio
+// load data from given discogs link using their api
 async function loadWebpage(artist: string, album: string) {
   const key = 'DggAfNLHOQkhyRuYaUQJ';
   const secret = 'NhXUmVrTiGfElZQpoHEKoDGyKZZSpmVS';
@@ -128,69 +128,6 @@ async function loadWebpage(artist: string, album: string) {
     console.error('Main process fetch error:', error);
     throw error;
   }
-
-  // let result = false;
-  // let pass = false;
-  // let retryAttempts = 0;
-  // let error = '';
-
-  // let currentLink = link;
-
-  // while (true) {
-  //   console.log('loop');
-
-  //   try {
-  //     console.log('loading...', currentLink);
-  //     const response = await fetch(currentLink);
-
-  //     // if (!response.ok) {
-  //     //   throw new Error(`HTTP error! Status: ${response.status}`);
-  //     // }
-
-  //     pass = true;
-  //     const data = await response.text();
-  //     console.log('data 1', data);
-  //     const $ = cheerio.load(data);
-  //     const $data = $('.tags-list:first').find('li');
-
-  //     // select iterator at beginning of tags list
-  //     let $curr = $data.first();
-  //     for (let i = 0; i < $data.length; i++) {
-  //       let genre = $curr.text();
-  //       var hasNumber = /\d/;
-  //       // if tag name is not a number AND is not in ignore list,
-  //       if (!hasNumber.test(genre) && !ignoredGenres.has(genre.replaceAll(' ', ''))) {
-  //         // convert to pascal case
-  //         genres.push(pascalCase(genre));
-  //       }
-  //       // continue iterating through tags
-  //       $curr = $curr.next();
-  //     }
-  //   } catch (e) {
-  //     retryAttempts++;
-  //     pass = false;
-  //     const newLink = e.input;
-  //     console.log('newLink', newLink);
-  //     if (newLink !== undefined) {
-  //       console.log('not undefined');
-  //       currentLink = 'https://www.last.fm' + e.input;
-  //       console.log('link = https://www.last.fm' + e.input);
-  //     }
-  //   }
-
-  //   console.log('pass', pass);
-  //   console.log('retryAttempts', retryAttempts);
-  //   if (pass || retryAttempts > maxRetryAttempts) {
-  //     if (!pass) {
-  //       console.log('fail with error', error);
-  //     } else {
-  //       console.log('pass');
-  //     }
-  //     break;
-  //   }
-  // }
-
-  // return genres;
 }
 
 //TODO: if more than one hyphen exists, save all version of artist - artist (eg. Dinosaur Pile-Up - albumname)
@@ -211,7 +148,7 @@ function parseFolderName(folder: string) {
   console.log('album:', currentAlbum);
 }
 
-async function getGenres(link: string) {
+async function getGenres() {
   let result = false;
 
   await loadWebpage(
@@ -307,11 +244,9 @@ async function getFolders(filepath: string) {
       break;
     }
     parseFolderName(currFolder.name);
-    const artist = currentArist.replaceAll(' ', '+');
-    const album = currentAlbum.replaceAll(' ', '+');
-    const link = 'https://www.last.fm/music/' + artist + '/' + album;
+
     currentHash = generateHash(currFolder.name);
-    const success = await getGenres(link).then((result) => {
+    const success = await getGenres().then((result) => {
       console.log('genres loaded\n');
       return result;
     });
@@ -438,39 +373,3 @@ const main = () => {
 main();
 
 export { run, setQuit };
-
-//TODO: deal with folders insde album (ie: disc 1 disc 2)
-// if (file.isDirectory()) {
-//   if (index++ === count) {
-//     console.log('quitting at ', count);
-//     break;
-//   }
-//   parseFolderName(file.name);
-//   const artist = currentArist.replaceAll(' ', '+');
-//   const album = currentAlbum.replaceAll(' ', '+');
-//   const link = 'https://www.last.fm/music/' + artist + '/' + album;
-//   currentHash = artist + '' + album;
-//   const success = await getGenres(link).then((result) => {
-//     return result;
-//   });
-//   if (success) {
-//     if (currentGenres === '') {
-//       console.log('Updating', file.name, 'genre to previously saved genre');
-
-//       //     saveFile(filepath + '' + file.name);
-
-//       mainWindow.send('recv-album', { album: file.name, genres: savedGenres.get(currentHash) });
-//     } else {
-//       console.log('Updating', file.name, 'genres to', currentGenres);
-//       mainWindow.send('recv-album', { album: file.name, genres: currentGenres });
-//       mainWindow.send('folder', 'test');
-//     }
-
-//     yield* getFiles(`${filepath}${file.name}/`);
-//     console.log('\n');
-//   }
-// } else
-
-// if (path.extname(file.name) === '.mp3') {
-//   yield { ...file, path: filepath + file.name };
-// }
