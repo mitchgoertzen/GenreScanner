@@ -10,12 +10,11 @@ let read = 0;
 let currentAlbum = '';
 let currentArist = '';
 let currentGenres = '';
-let currentHash = -1;
+//let currentHash = -1;
 let mainWindow: WebContents;
 
 let EXIT_FLAG = false;
 
-const savedGenres = new Map();
 //TODO: env or global variable
 const genreSeparator = '%';
 let ignoredGenres = new Set();
@@ -25,6 +24,10 @@ let index = 0;
 
 const folderLimit = 50;
 const maxRetryAttempts = 5;
+
+var albumData: any[] = [];
+var pathData: any[] = [];
+var savedGenres = new Map();
 
 const generateHash = (input: string): number => {
   let hash = 0;
@@ -82,7 +85,7 @@ async function fetchURL(baseUrl, params, attempt) {
     tags = await fetchURL(baseUrl, newParams, ++attempt);
   } else {
     // console.log('3');
-    console.log('failed');
+    console.log('failed', baseUrl);
   }
 
   // console.log('4');
@@ -148,18 +151,18 @@ function parseFolderName(folder: string) {
   console.log('album:', currentAlbum);
 }
 
-async function getGenres() {
-  let result = false;
+async function getGenres(artist: string, album: string) {
+  let newGenres = '';
 
   await loadWebpage(
-    currentArist,
-    currentAlbum
+    artist,
+    album
     //   , {
     //   lowerCaseTags: true,
     //   lowerCaseAttributeNames: true
     // }
   ).then((data) => {
-    console.log('data', data);
+    // console.log('data', data);
     currentGenres = '';
     data.sort();
     for (let i = 0; i < data.length; i++) {
@@ -169,13 +172,13 @@ async function getGenres() {
       currentGenres += data[i].trim();
     }
 
-    result = true;
+    newGenres = currentGenres;
   });
 
-  return result;
+  return newGenres;
 }
 
-async function getDefaultGenres(filepath: string) {
+async function getDefaultGenres(filepath: string, folderHash: number) {
   const dir = await fs.promises.readdir(filepath, { withFileTypes: true });
 
   for (const file of dir) {
@@ -184,9 +187,17 @@ async function getDefaultGenres(filepath: string) {
       const arrayBuffer = await blob.arrayBuffer();
       const mp3tag = new MP3Tag(arrayBuffer);
       mp3tag.read();
-      savedGenres.set(currentHash, mp3tag.tags.v2!!.TCON);
-      console.log('file info', mp3tag);
-      break;
+      const existingGenres = mp3tag.tags.v2!!.TCON?.split(', ') ?? [''];
+      savedGenres.set(folderHash, existingGenres.join('%'));
+
+      // console.log('existing genres', existingGenres);
+      // console.log('joined genres', existingGenres.join('%'));
+
+      if (mp3tag.tags.v2) {
+        currentAlbum = mp3tag.tags.v2.TALB!!;
+        currentArist = mp3tag.tags.v2.TPE1!!;
+        return [mp3tag.tags.v2.TPE1, mp3tag.tags.v2.TALB];
+      }
     }
   }
 }
@@ -210,63 +221,106 @@ async function run(window: WebContents, filePath: string, userDataPath: string) 
   mainWindow = window;
 
   ignoredGenres = new Set(loadJsonFile(userDataPath));
-  let paths: any[] = [];
   try {
+    albumData = [];
+    savedGenres = new Map();
     for (let i = 0; i < filePath.length; i++) {
-      const currentFolder = await getFolders(filePath[i]);
-      //console.log('curretnfolder:', currentFolder);
-      //TODO: fix with ts
-      paths = currentFolder!!.concat(paths);
+      await getFolders(filePath[i]);
+      //console.log('albumData', albumData);
+      // paths = allAlbumData!!.concat(paths);
     }
-    return paths;
+
+    return [albumData, pathData];
   } catch (e) {
     console.error('e', e);
   }
 }
 
-async function getFolders(filepath: string) {
+async function getFolders(filepath: string, currentArtist?: string) {
   filepath = filepath + '\\';
   // console.log('getfolder filepath', filepath);
   const dir = await fs.promises.readdir(filepath, { withFileTypes: true });
   const folders = dir.filter((item) => !/(^|\/)\.[^\/\.]/g.test(item.name));
-  const numFolders = folders.length;
+  const numFolders = folders.length > folderLimit ? folderLimit : folders.length;
 
-  //TODO: data type
-  const folderPaths: any[] = [];
-
-  //TODO: deal with folders insde album (ie: disc 1 disc 2)
-  for (let i = 0; i < numFolders && i < folderLimit; i++) {
-    const currFolder = folders[i];
-    folderPaths.push({ path: filepath, album: currFolder.name });
-
-    console.log('scanning', currFolder.name);
-    if (index++ === count) {
-      break;
-    }
-    parseFolderName(currFolder.name);
-
-    currentHash = generateHash(currFolder.name);
-    const success = await getGenres().then((result) => {
-      console.log('genres loaded\n');
-      return result;
-    });
-    if (success) {
-      await getDefaultGenres(`${filepath}${currFolder.name}/`);
-      if (currentGenres === '') {
-        mainWindow.send('recv-album', {
-          title: currFolder.name,
-          genres: savedGenres.get(currentHash)
-        });
-      } else {
-        console.log('currentGenres', currentGenres);
-        mainWindow.send('recv-album', { title: currFolder.name, genres: currentGenres });
-      }
+  console.log(' numFolders', numFolders);
+  for (let i = 0; i < numFolders; i++) {
+    const currentResult = folders[i];
+    if (currentResult.isDirectory()) {
+      //  console.log('recurse on', currentResult.parentPath + currentResult.name);
+      await getFolders(currentResult.parentPath + currentResult.name);
     } else {
-      console.log('could not load', currFolder.name);
+      if (currentResult.isFile()) {
+        //   console.log('get file info for', currentResult.parentPath);
+
+        const currentHash = generateHash(currentResult.name);
+        //TODO: dont need to send folder? can only break when genre returns true?
+        const [artist, album] =
+          (await getDefaultGenres(currentResult.parentPath, currentHash)) ?? [];
+
+        // console.log('currentArist', artist);
+        // console.log('currentAlbum', album);
+        // console.log('currentHash', currentHash);
+        // console.log('savedGenres', savedGenres.get(currentHash));
+
+        await getGenres(artist!!, album!!).then((result) => {
+          // console.log('genres loaded');
+          // console.log('result', result);
+          let newGenres: any;
+          if (result !== '') {
+            // console.log('send new genres to render');
+            // console.log(`title should be ${artist} - ${album}`);
+            // console.log('genres should be', result);
+            // mainWindow.send('recv-album', );
+
+            newGenres = result;
+          } else {
+            // console.log('send existing genres to render');
+            // console.log(`title should be ${artist} - ${album}`);
+            // console.log('genres should be', savedGenres.get(currentHash));
+            //  mainWindow.send('recv-album');
+
+            newGenres = savedGenres.get(currentHash);
+          }
+
+          albumData.push({
+            title: `${artist} - ${album}`,
+            genres: newGenres
+          });
+
+          pathData.push({
+            title: `${artist} - ${album}`,
+            path: currentResult.parentPath
+          });
+          //console.log('current albumData', albumData);
+        });
+
+        //  console.log('\n');
+        break;
+      }
     }
   }
 
-  return folderPaths;
+  //TODO: deal with folders insde album (ie: disc 1 disc 2)
+  // for (let i = 0; i < numFolders && i < folderLimit; i++) {
+  //   const currFolder = folders[i];
+  //   folderPaths.push({ path: filepath, album: currFolder.name });
+
+  //   console.log('scanning', currFolder.name);
+  //   if (index++ === count) {
+  //     break;
+  //   }
+  //   //parseFolderName(currFolder.name);
+
+  //   currentHash = generateHash(currFolder.name);
+
+  //   await getDefaultGenres(`${filepath}${currFolder.name}/`);
+
+  //   console.log('currentArist', currentArist);
+  //   console.log('currentAlbum', currentAlbum);
+  //   console.log('savedGenres', savedGenres.get(currentHash));
+
+  // parentPort!!.postMessage(albumData);
 }
 
 //generator function to retrieve files in given folder
@@ -313,22 +367,25 @@ async function saveGenres(
   ignored: Set<string>,
   userDataPath: string
 ) {
+  console.log('genreMap', genreMap);
+  console.log('folders', folders);
+
   for (const folder of folders) {
-    const albumID = generateHash(folder.album);
+    const albumID = generateHash(folder.title);
     const genreMapEntry = genreMap.get(albumID);
+    console.log('genreMapEntry', genreMapEntry);
     if (genreMapEntry !== undefined) {
       if (genreMapEntry.size > 0) {
         const albumGenres = Array.from(genreMapEntry).join(',');
-        console.log('genreMapEntry', genreMapEntry);
         console.log('albumGenres', albumGenres);
-        console.log(`Saving ${folder.album}`);
+        console.log(`Saving ${folder.title}`);
 
         //  const folderFiles = getFiles(`${folder.path}${folder.album}/`);
         //  const fileCOunt = folderFiles.;
 
         // console.log(`file length:`, folderFiles);
         let i = 0;
-        for await (const file of getFiles(`${folder.path}${folder.album}/`)) {
+        for await (const file of getFiles(`${folder.path}`)) {
           if (EXIT_FLAG) {
             break;
           } else {
@@ -345,7 +402,7 @@ async function saveGenres(
           }
         }
 
-        console.log(`${folder.album} has been saved`);
+        console.log(`${folder.title} has been saved`);
       }
     }
   }

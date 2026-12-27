@@ -3,8 +3,10 @@ import { electronAPI } from '@electron-toolkit/preload';
 
 const api = {
   onReceiveAlbum: (callback) => {
-    ipcRenderer.removeAllListeners('recv-album');
-    ipcRenderer.once('recv-album', (_event, value) => callback(value));
+    // console.log('reaches api');
+    const subscription = (_event, value) => callback(value);
+    ipcRenderer.on('recv-album', subscription);
+    return () => ipcRenderer.removeListener('recv-album', subscription);
   },
   onFolderSelected: (callback) => {
     ipcRenderer.removeAllListeners('folder-select');

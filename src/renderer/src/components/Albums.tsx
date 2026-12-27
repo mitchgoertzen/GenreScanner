@@ -18,6 +18,8 @@ function AlbumsScreen({ onEnd }) {
   const [saving, setSaving] = useState<boolean>(false); // saving genres to song files in progress
   const [scannedAlbums, setScannedAlbums] = useState<any>([]); // currently scanned albums
 
+  const [albumBeingEditing, setAlbumBeingEdited] = useState<number>(-1); // currently scanned albums
+
   // remove white space from start of string
   function ltrim(str: string) {
     if (!str) return str;
@@ -49,6 +51,10 @@ function AlbumsScreen({ onEnd }) {
     window.electron.ipcRenderer.send('ignore-genre', { genre: selectedGenre, ignore: willIgnore });
 
   const handleQuit = () => {
+    setScanComplete(false);
+    setSaveEnabled(false);
+    setSaving(false);
+    setScannedAlbums([]);
     ipcHandleQuit();
     onEnd();
   };
@@ -60,27 +66,47 @@ function AlbumsScreen({ onEnd }) {
     ipcHandleSave();
   }, [scannedAlbums]);
 
-  const updateAlbums = useCallback(
-    (album: any) => {
-      console.log('update albums');
-      console.log('scannedAlbums size', scannedAlbums.length);
-      const currentAlbums: any[] = [...scannedAlbums];
-      let genreArray = [];
-      if (album.genres) {
-        genreArray = album.genres.split(genreSeparator);
+  const handleUpdateAlbumGenres = useCallback(
+    (albumId: number, genreToAdd: string, previousAlbums: any[]) => {
+      for (let i = 0; i < previousAlbums.length; i++) {
+        if (albumId === previousAlbums[i].id) {
+          console.log('current album', previousAlbums[i]);
+          const newGenres = [...previousAlbums[i].genres, genreToAdd];
+          previousAlbums[i].genres = newGenres;
+        }
       }
+    },
+    [albumBeingEditing]
+  );
+
+  const updateAlbums = useCallback(
+    (newAlbum: any) => {
+      // console.log('update albums');
+      // console.log('scannedAlbums size', scannedAlbums.length);
+
+      let genreArray = [];
+
+      // console.log('album.genres', album.genres);
+      if (newAlbum.genres) {
+        genreArray = newAlbum.genres.split(genreSeparator);
+        //  console.log('genreArray', genreArray);
+      }
+
+      console.log('newAlbum.title', newAlbum.title);
       //create id has for album
-      const id = generateHash(album.title);
+      const id = generateHash(newAlbum.title);
       // remove any whitespace from start of genre title
       const formattedArray = genreArray.map((item) => (item[0] === ' ' ? ltrim(item) : item));
-      currentAlbums.push({ id: id, title: album.title, genres: formattedArray });
+      // currentAlbums.push();
       ipcHandleUpdateGenres({ album: id, genres: new Set(formattedArray) });
       if (!saveEnabled) {
         setSaveEnabled(true);
       }
-      setScannedAlbums(currentAlbums);
+      setScannedAlbums((prevAlbums: any[]) => {
+        return [...prevAlbums, { id: id, title: newAlbum.title, genres: formattedArray }];
+      });
     },
-    [saveEnabled, scannedAlbums, setSaveEnabled, setScannedAlbums]
+    [saveEnabled]
   );
 
   useEffect(() => {
@@ -89,11 +115,25 @@ function AlbumsScreen({ onEnd }) {
     });
   }, []);
 
+  // const handleNewAlbums = useCallback(
+  //   (newAlbum: any) => {
+  //     console.log('newAlbum', newAlbum);
+  //     console.log('scannedAlbums', scannedAlbums);
+  //     const currentAlbums = [...scannedAlbums];
+  //     updateAlbums(newAlbum, currentAlbums);
+  //   },
+  //   [scannedAlbums]
+  // );
+
   useEffect(() => {
-    window.api.onReceiveAlbum((input: any) => {
-      updateAlbums(input);
+    //  console.log('useEffect');
+    const receiveAlbum = window.api.onReceiveAlbum((newAlbum: any) => {
+      updateAlbums(newAlbum);
+      console.log('\n');
     });
-  }, [updateAlbums]);
+
+    return receiveAlbum;
+  }, [scannedAlbums]);
 
   useEffect(() => {
     window.api.onSaveComplete(() => {
@@ -101,21 +141,54 @@ function AlbumsScreen({ onEnd }) {
     });
   }, []);
 
-  const renderGenres = useCallback((genres: string[], albumID: number) => {
-    return genres.map((currGenre) => (
-      <div key={currGenre} style={{}}>
-        <GenreWidget
-          title={ltrim(rtrim(currGenre))}
-          onToggleIgnore={(genre, ignore) => {
-            ipcHandleIgnoreGenre(genre, ignore);
+  const renderGenres = useCallback(
+    (genres: string[], albumID: number) => {
+      return (
+        <div
+          className="genreRow"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-evenly',
+            gap: '1rem',
+            marginRight: 20
           }}
-          onToggleKeep={(add: boolean) => {
-            ipcHandleGenreKeep(albumID, ltrim(rtrim(currGenre)), add);
-          }}
-        />
-      </div>
-    ));
-  }, []);
+        >
+          <div
+            key={albumID + '_adder'}
+            style={{ marginRight: albumBeingEditing === albumID ? '6.25rem' : '' }}
+          >
+            <GenreWidget
+              adder={true}
+              title={'+'}
+              onEditGenre={(isEditing: boolean) => {
+                setAlbumBeingEdited(isEditing ? albumID : -1);
+              }}
+              onAddGenre={(newGenre: string) => {
+                console.log('new genre in render function:', newGenre);
+                console.log('albumID:', albumID);
+                handleUpdateAlbumGenres(albumID, newGenre, scannedAlbums);
+              }}
+            />
+          </div>
+
+          {genres.map((currGenre) => (
+            <div key={currGenre} style={{}}>
+              <GenreWidget
+                title={ltrim(rtrim(currGenre))}
+                onToggleIgnore={(genre, ignore) => {
+                  ipcHandleIgnoreGenre(genre, ignore);
+                }}
+                onToggleKeep={(add: boolean) => {
+                  ipcHandleGenreKeep(albumID, ltrim(rtrim(currGenre)), add);
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      );
+    },
+    [albumBeingEditing, scannedAlbums]
+  );
 
   const renderAlbums = useCallback(() => {
     return scannedAlbums.map(({ id, title, genres }) => (
@@ -140,16 +213,7 @@ function AlbumsScreen({ onEnd }) {
             alignContent: 'center'
           }}
         >
-          <div
-            className="genreRow"
-            style={{
-              display: 'flex',
-              justifyContent: 'space-evenly',
-              gap: 20
-            }}
-          >
-            {renderGenres(genres, id)}
-          </div>
+          {renderGenres(genres, id)}
         </div>
       </div>
     ));
