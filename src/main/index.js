@@ -146,13 +146,27 @@ app.whenReady().then(() => {
     });
   });
 
+  // ipcMain.on('renderer-ready', (event) => {
+  //   const worker = new Worker('./tags.ts');
+
+  //   // Forward the worker's output to the renderer
+  //   worker.on('message', (albumData) => {
+  //     event.sender.send('recv-album', albumData);
+  //   });
+  // });
   // begin scanning albums in selected folder
   ipcMain.on('start-scan', () => {
     if (folderPath !== '') {
       run(window.webContents, folderPath, app.getPath('userData')).then((response) => {
         window.webContents.send('scan-complete', 'scan complete!');
-        //console.log('scan response', response);
+
+        // for (let i = 0; i < response[0].length; i++) {
+        //   //console.log('album', response[0][i]);
+        //   window.webContents.send('recv-album', response[0][i]);
+        // }
+
         folderPaths = response;
+        //
       });
     } else {
       console.log('no folder selected');
