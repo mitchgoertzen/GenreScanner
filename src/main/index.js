@@ -157,7 +157,28 @@ app.whenReady().then(() => {
   // begin scanning albums in selected folder
   ipcMain.on('start-scan', () => {
     if (folderPath !== '') {
-      run(window.webContents, folderPath, app.getPath('userData')).then((response) => {
+      console.log('LOADED ENV:', import.meta.env);
+
+      if (!import.meta.env.MAIN_VITE_DISCOGS_URL) {
+        throw new Error('Missing API url!');
+      }
+
+      if (!import.meta.env.MAIN_VITE_DISCOGS_KEY) {
+        throw new Error('Missing API key!');
+      }
+
+      if (!import.meta.env.MAIN_VITE_DISCOGS_SECRET) {
+        throw new Error('Missing API secret!');
+      }
+
+      run(
+        window.webContents,
+        folderPath,
+        app.getPath('userData'),
+        import.meta.env.MAIN_VITE_DISCOGS_URL,
+        import.meta.env.MAIN_VITE_DISCOGS_KEY,
+        import.meta.env.MAIN_VITE_DISCOGS_SECRET
+      ).then((response) => {
         window.webContents.send('scan-complete', 'scan complete!');
 
         // for (let i = 0; i < response[0].length; i++) {
@@ -175,7 +196,7 @@ app.whenReady().then(() => {
 
   // during scan, update genres stored for respective album
   ipcMain.on('update-genre', (_event, value) => {
-    genreMap.set(value.album, value.genres);
+    genreMap.set(value.album, value.genres); //albumHash, genreArray
   });
 
   app.on('activate', function () {
