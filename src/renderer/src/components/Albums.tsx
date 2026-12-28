@@ -3,6 +3,9 @@ import GenreWidget from '../widgets/genreWidget';
 import generateHash from '../../../util/util';
 import React from 'react';
 
+//@ts-ignore
+import icon from './../../../../resources/no-album-art.png?asset';
+
 // electron variables
 declare global {
   interface Window {
@@ -222,11 +225,7 @@ function AlbumsScreen({ onEnd }) {
             }}
           >
             <div className="album_art">
-              {album_art === '' ? (
-                <div style={{ width: 60 }} />
-              ) : (
-                <img style={{ width: 60 }} src={album_art} alt="Loaded from web" />
-              )}
+              <img style={{ height: 60, width: 60 }} src={album_art === '' ? icon : album_art} />
             </div>
             <div
               className="centre"

@@ -1,7 +1,6 @@
 import Footer from './Footer';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import React from 'react';
-import Switch from 'react-switch';
 
 //@ts-ignore
 import icon from './../../../../resources/folder.png?asset';
