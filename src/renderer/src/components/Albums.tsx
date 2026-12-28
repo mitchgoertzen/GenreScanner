@@ -149,13 +149,13 @@ function AlbumsScreen({ onEnd }) {
           style={{
             display: 'flex',
             justifyContent: 'space-evenly',
-            gap: '1rem',
+            gap: '2.5rem',
             marginRight: 20
           }}
         >
           <div
             key={albumID + '_adder'}
-            style={{ marginRight: albumBeingEditing === albumID ? '6.25rem' : '' }}
+            style={{ marginRight: albumBeingEditing === albumID ? '4.75rem' : '' }}
           >
             <GenreWidget
               adder={true}

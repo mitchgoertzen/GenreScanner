@@ -159,14 +159,13 @@ app.whenReady().then(() => {
     if (folderPath !== '') {
       run(window.webContents, folderPath, app.getPath('userData')).then((response) => {
         window.webContents.send('scan-complete', 'scan complete!');
-        console.log('scan response', response[0]);
-        console.log('scan response', response[1]);
 
-        for (let i = 0; i < response[0].length; i++) {
-          console.log('album', response[0][i]);
-          window.webContents.send('recv-album', response[0][i]);
-        }
-        folderPaths = response[1];
+        // for (let i = 0; i < response[0].length; i++) {
+        //   //console.log('album', response[0][i]);
+        //   window.webContents.send('recv-album', response[0][i]);
+        // }
+
+        folderPaths = response;
         //
       });
     } else {
@@ -176,7 +175,6 @@ app.whenReady().then(() => {
 
   // during scan, update genres stored for respective album
   ipcMain.on('update-genre', (_event, value) => {
-    console.log('value.album', value.album);
     genreMap.set(value.album, value.genres);
   });
 

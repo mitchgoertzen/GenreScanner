@@ -25,7 +25,7 @@ let index = 0;
 const folderLimit = 50;
 const maxRetryAttempts = 5;
 
-var albumData: any[] = [];
+//var albumData: any[] = [];
 var pathData: any[] = [];
 var savedGenres = new Map();
 
@@ -66,7 +66,6 @@ async function fetchURL(baseUrl, params, attempt) {
   const data = await response.json();
   let tags: string[] = [];
 
-  // console.log('data', data);
   if (data.results.length > 0) {
     //   console.log('data.results.length', data.results.length);
     const genres = data.results[0].genre;
@@ -85,7 +84,7 @@ async function fetchURL(baseUrl, params, attempt) {
     tags = await fetchURL(baseUrl, newParams, ++attempt);
   } else {
     // console.log('3');
-    console.log('failed', baseUrl);
+    //console.log('failed', params);
   }
 
   // console.log('4');
@@ -222,81 +221,92 @@ async function run(window: WebContents, filePath: string, userDataPath: string) 
 
   ignoredGenres = new Set(loadJsonFile(userDataPath));
   try {
-    albumData = [];
+    // albumData = [];
+    pathData = [];
     savedGenres = new Map();
+
     for (let i = 0; i < filePath.length; i++) {
-      await getFolders(filePath[i]);
-      //console.log('albumData', albumData);
-      // paths = allAlbumData!!.concat(paths);
+      await getFolders(filePath[i], mainWindow);
     }
 
-    return [albumData, pathData];
+    console.log('pathData', pathData);
+    return pathData;
   } catch (e) {
     console.error('e', e);
   }
 }
+const sleep = (m) => new Promise((r) => setTimeout(r, m));
 
-async function getFolders(filepath: string, currentArtist?: string) {
+async function getFolders(filepath: string, mainWindow: WebContents) {
   filepath = filepath + '\\';
   // console.log('getfolder filepath', filepath);
   const dir = await fs.promises.readdir(filepath, { withFileTypes: true });
   const folders = dir.filter((item) => !/(^|\/)\.[^\/\.]/g.test(item.name));
   const numFolders = folders.length > folderLimit ? folderLimit : folders.length;
 
-  console.log(' numFolders', numFolders);
+  const start = Date.now();
+
   for (let i = 0; i < numFolders; i++) {
     const currentResult = folders[i];
     if (currentResult.isDirectory()) {
       //  console.log('recurse on', currentResult.parentPath + currentResult.name);
-      await getFolders(currentResult.parentPath + currentResult.name);
+      await getFolders(currentResult.parentPath + currentResult.name, mainWindow);
     } else {
       if (currentResult.isFile()) {
-        //   console.log('get file info for', currentResult.parentPath);
+        const type = path.extname(currentResult.name);
 
-        const currentHash = generateHash(currentResult.name);
-        //TODO: dont need to send folder? can only break when genre returns true?
-        const [artist, album] =
-          (await getDefaultGenres(currentResult.parentPath, currentHash)) ?? [];
+        if (type === '.mp3') {
+          //   console.log('get file info for', currentResult.parentPath);
 
-        // console.log('currentArist', artist);
-        // console.log('currentAlbum', album);
-        // console.log('currentHash', currentHash);
-        // console.log('savedGenres', savedGenres.get(currentHash));
+          const currentHash = generateHash(currentResult.name);
+          //TODO: dont need to send folder? can only break when genre returns true?
+          const [artist, album] =
+            (await getDefaultGenres(currentResult.parentPath, currentHash)) ?? [];
 
-        await getGenres(artist!!, album!!).then((result) => {
-          // console.log('genres loaded');
-          // console.log('result', result);
-          let newGenres: any;
-          if (result !== '') {
-            // console.log('send new genres to render');
-            // console.log(`title should be ${artist} - ${album}`);
-            // console.log('genres should be', result);
-            // mainWindow.send('recv-album', );
+          // console.log('currentArist', artist);
+          // console.log('currentAlbum', album);
+          // console.log('currentHash', currentHash);
+          // console.log('savedGenres', savedGenres.get(currentHash));
 
-            newGenres = result;
-          } else {
-            // console.log('send existing genres to render');
-            // console.log(`title should be ${artist} - ${album}`);
-            // console.log('genres should be', savedGenres.get(currentHash));
-            //  mainWindow.send('recv-album');
+          await getGenres(artist!!, album!!).then(async (result) => {
+            // console.log('genres loaded');
+            // console.log('result', result);
+            let newGenres: any;
+            if (result !== '') {
+              // console.log('send new genres to render');
+              // console.log(`title should be ${artist} - ${album}`);
+              // console.log('genres should be', result);
+              // mainWindow.send('recv-album', );
 
-            newGenres = savedGenres.get(currentHash);
-          }
+              newGenres = result;
+            } else {
+              // console.log('send existing genres to render');
+              // console.log(`title should be ${artist} - ${album}`);
+              // console.log('genres should be', savedGenres.get(currentHash));
+              //  mainWindow.send('recv-album');
+              newGenres = savedGenres.get(currentHash);
+            }
 
-          albumData.push({
-            title: `${artist} - ${album}`,
-            genres: newGenres
+            mainWindow.send('recv-album', {
+              title: `${artist} - ${album}`,
+              genres: newGenres
+            });
+
+            //  albumData.push();
+            pathData.push({
+              title: `${artist} - ${album}`,
+              path: currentResult.parentPath
+            });
+
+            const curr = Date.now();
+            console.log(`${curr - start} ms elapsed`);
+            console.log(`waiting ${1000 - (curr - start)} more ms`);
+            await sleep(1000 - (curr - start));
           });
 
-          pathData.push({
-            title: `${artist} - ${album}`,
-            path: currentResult.parentPath
-          });
-          //console.log('current albumData', albumData);
-        });
-
+          break;
+        }
         //  console.log('\n');
-        break;
       }
     }
   }

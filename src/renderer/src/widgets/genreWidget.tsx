@@ -81,7 +81,7 @@ function GenreWidget(props: {
         className={ignore ? 'selectableDisabled' : keep ? 'selectableActive' : 'selectableInactive'}
         type="button"
         style={{
-          width: addingGenre ? 200 : 100
+          width: addingGenre ? 200 : 125
         }}
         //style={{ backgroundColor: ignore ? ' #ac0000' : keep ? ' #008612' : ' #222222' }}
         onClick={() => {
