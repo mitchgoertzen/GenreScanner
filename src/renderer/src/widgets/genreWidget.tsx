@@ -28,13 +28,12 @@ function GenreWidget(props: {
     const form = e.target;
     const formData = new FormData(form);
     const genre = formData.get('newGenre');
-    console.log('new Genre:', genre);
     if (genre) {
       onAddGenre(genre.toString());
       setAddingGenre(false);
       onEditGenre(false);
     } else {
-      console.log('no value entered');
+      //console.log('no value entered');
     }
   }
   // toggle keep genre for corresponding album
@@ -42,7 +41,6 @@ function GenreWidget(props: {
     (isActive: boolean) => {
       if (adder) {
         //open text input
-        console.log('take text input');
         setAddingGenre(true);
         onEditGenre(true);
       } else {

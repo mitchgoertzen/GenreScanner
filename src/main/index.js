@@ -56,6 +56,8 @@ app.whenReady().then(() => {
   const window = createWindow();
   const genreMap = new Map();
   const ignoredGenres = new Set();
+  const allowedFileTypes = ['mp3', 'wav', 'm4a', 'flac', '.aac'];
+
   let folderPaths = [];
   let folderPath = '';
   let isDialogOpen = false;
@@ -97,11 +99,10 @@ app.whenReady().then(() => {
       dialog
         .showOpenDialog({
           properties: selectDirectory ? ['openDirectory', 'multiSelections'] : ['multiSelections'],
-          filters: [{ name: 'Music', extensions: ['mp3', 'wav', 'm4a', 'flac', '.aac'] }]
+          filters: [{ name: 'Music', extensions: allowedFileTypes }]
         })
         .then((response) => {
           isDialogOpen = false;
-          console.log('folders length:', response.filePaths.length);
           if (!response.canceled) {
             folderPath = response.filePaths;
 
@@ -133,7 +134,6 @@ app.whenReady().then(() => {
     });
 
     worker.on('message', (result) => {
-      console.log('Received from worker:', result);
       window.webContents.send('save-complete', 'save complete!');
     });
   });
@@ -141,8 +141,6 @@ app.whenReady().then(() => {
   // begin scanning albums in selected folder
   ipcMain.on('start-scan', () => {
     if (folderPath !== '') {
-      console.log('LOADED ENV:', import.meta.env);
-
       if (!import.meta.env.MAIN_VITE_DISCOGS_URL) {
         throw new Error('Missing API url!');
       }
@@ -159,22 +157,16 @@ app.whenReady().then(() => {
         window.webContents,
         folderPath,
         app.getPath('userData'),
+        allowedFileTypes,
         import.meta.env.MAIN_VITE_DISCOGS_URL,
         import.meta.env.MAIN_VITE_DISCOGS_KEY,
         import.meta.env.MAIN_VITE_DISCOGS_SECRET
       ).then((response) => {
-        window.webContents.send('scan-complete', 'scan complete!');
-
-        // for (let i = 0; i < response[0].length; i++) {
-        //   //console.log('album', response[0][i]);
-        //   window.webContents.send('recv-album', response[0][i]);
-        // }
-
         folderPaths = response;
-        //
+        window.webContents.send('scan-complete', 'scan complete!');
       });
     } else {
-      console.log('no folder selected');
+      //console.log('no folder selected');
     }
   });
 

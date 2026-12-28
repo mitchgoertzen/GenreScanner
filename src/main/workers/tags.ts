@@ -14,19 +14,25 @@ let mainWindow: WebContents;
 
 let EXIT_FLAG = false;
 
-//TODO: env or global variable
+//TODO: env or global variables
+let allowedFileTypes: string[] = [];
 const genreSeparator = '%';
+
 let ignoredGenres = new Set();
 
-const count = 9999;
-let index = 0;
-
+//let user select
 const folderLimit = 50;
-const maxRetryAttempts = 5;
+let folderScanCount = 0;
 
-//var albumData: any[] = [];
 var pathData: any[] = [];
 var savedGenres = new Map();
+
+const sleep = (m) => new Promise((r) => setTimeout(r, m));
+
+const checkFileType = (path: path.PlatformPath, fileName: string) => {
+  const type = path.extname(fileName);
+  return allowedFileTypes.includes(type.slice(1));
+};
 
 const generateHash = (input: string): number => {
   let hash = 0;
@@ -45,9 +51,6 @@ const pascalCase = (input: string): string => {
 };
 
 async function fetchURL(baseUrl, params, attempt, key, secret) {
-  // console.log('baseUrl', baseUrl);
-  // console.log('params', params);
-
   const response = await fetch(`${baseUrl}${params}`, {
     method: 'GET',
     headers: {
@@ -57,41 +60,43 @@ async function fetchURL(baseUrl, params, attempt, key, secret) {
     }
   });
 
-  // console.log('response', response);
-
-  // console.log('\n');
   const data = await response.json();
-  let tags: string[] = [];
 
-  if (data.results.length > 0) {
+  folderScanCount++;
+  let image: string | undefined = '';
+  let tags: string[] | undefined = [];
+
+  if (data.results && data.results.length > 0) {
     const genres = data.results[0].genre;
     const styles = data.results[0].style;
-    tags = Array.from(new Set<string>([...genres, ...styles]));
+    image = data.results[0].thumb;
+    tags = [...genres, ...styles];
   } else if (attempt < 1) {
     const newParams = params;
     newParams.set('type', 'release');
-    tags = await fetchURL(baseUrl, newParams, ++attempt, key, secret);
+    [image, tags] = await fetchURL(baseUrl, newParams, ++attempt, key, secret);
   } else {
     //could not find genres, display in renderer
   }
 
-  return tags;
+  return [image, tags];
 }
 
 // load data from given discogs link using their api
 async function loadWebpage(artist: string, album: string) {
   try {
     const params = new URLSearchParams({
+      q: artist,
       type: 'master',
-      artist: artist,
       release_title: album,
       key: myKey,
       secret: mySecret
     });
 
-    let tags: string[] = await fetchURL(myUrl, params, 0, myKey, mySecret);
+    const [image, tags] = await fetchURL(myUrl, params, 0, myKey, mySecret);
 
     const genres: string[] = [];
+
     if (tags !== undefined) {
       for (let i = 0; i < tags.length; i++) {
         var hasNumber = /\d/;
@@ -102,14 +107,12 @@ async function loadWebpage(artist: string, album: string) {
           !ignoredGenres.has(tags[i].replaceAll(' ', '').toLowerCase())
         ) {
           // convert to pascal case
-          //     console.log('push');
           genres.push(pascalCase(tags[i]));
         }
       }
     }
-    // console.log('displayedGenres', genres);
 
-    return genres;
+    return [image, genres];
   } catch (error) {
     console.error('Main process fetch error:', error);
     throw error;
@@ -118,48 +121,58 @@ async function loadWebpage(artist: string, album: string) {
 
 async function getGenres(artist: string, album: string) {
   let newGenres = '';
+  let image = '';
 
-  await loadWebpage(
-    artist,
-    album
-    //   , {
-    //   lowerCaseTags: true,
-    //   lowerCaseAttributeNames: true
-    // }
-  ).then((data) => {
-    // console.log('data', data);
+  await loadWebpage(artist, album).then((data) => {
     currentGenres = '';
-    data.sort();
-    for (let i = 0; i < data.length; i++) {
+    image = data[0];
+
+    const genreResults = data[1];
+    genreResults.sort();
+    for (let i = 0; i < genreResults.length; i++) {
       if (i > 0) {
         currentGenres += genreSeparator;
       }
-      currentGenres += data[i].trim();
+      currentGenres += genreResults[i].trim();
     }
 
     newGenres = currentGenres;
   });
 
-  return newGenres;
+  return [image, newGenres];
 }
 
 async function getDefaultGenres(filepath: string, folderHash: number) {
   const dir = await fs.promises.readdir(filepath, { withFileTypes: true });
 
   for (const file of dir) {
-    if (path.extname(file.name) === '.mp3') {
+    if (checkFileType(path, file.name)) {
       const blob = await openAsBlob(filepath + file.name);
       const arrayBuffer = await blob.arrayBuffer();
       const mp3tag = new MP3Tag(arrayBuffer);
-      mp3tag.read();
-      const existingGenres = mp3tag.tags.v2!!.TCON?.split(', ') ?? [''];
-      savedGenres.set(folderHash, existingGenres.join('%'));
-
-      // console.log('existing genres', existingGenres);
-      // console.log('joined genres', existingGenres.join('%'));
+      mp3tag.read({
+        id3v1: true,
+        id3v2: true,
+        mp4: true,
+        aiff: true,
+        aac: true,
+        unsupported: false
+      });
 
       if (mp3tag.tags.v2) {
-        return [mp3tag.tags.v2.TPE1, mp3tag.tags.v2.TALB];
+        const artist = mp3tag.tags.v2.TPE1 ? mp3tag.tags.v2.TPE1 : mp3tag.tags.v2.TP1;
+        const album = mp3tag.tags.v2.TALB ? mp3tag.tags.v2.TALB : mp3tag.tags.v2.TAL;
+
+        const existingGenres = mp3tag.tags.v2.TCON ? mp3tag.tags.v2.TCON : mp3tag.tags.v2.TCO;
+        let genreString: string = '';
+
+        if (existingGenres) {
+          genreString = existingGenres?.replaceAll(',', '%');
+        }
+        savedGenres.set(folderHash, genreString);
+        return [artist, album];
+      } else {
+        break;
       }
     }
   }
@@ -179,9 +192,19 @@ function loadJsonFile(dataPath: string) {
   }
 }
 
-async function run(window: WebContents, filePath: string, userDataPath: string, url, key, secret) {
+async function run(
+  window: WebContents,
+  filePath: string,
+  userDataPath: string,
+  allowedTypes: string[],
+  url: string,
+  key: string,
+  secret: string
+) {
   EXIT_FLAG = false;
   mainWindow = window;
+
+  allowedFileTypes = allowedTypes;
 
   myUrl = url;
   myKey = key;
@@ -189,89 +212,87 @@ async function run(window: WebContents, filePath: string, userDataPath: string, 
 
   ignoredGenres = new Set(loadJsonFile(userDataPath));
   try {
-    // albumData = [];
     pathData = [];
     savedGenres = new Map();
 
     for (let i = 0; i < filePath.length; i++) {
-      await getFolders(filePath[i], mainWindow);
+      if (!(await getFolders(filePath[i], mainWindow))) {
+        break;
+      }
     }
-
-    console.log('pathData', pathData);
     return pathData;
   } catch (e) {
     console.error('e', e);
   }
 }
-const sleep = (m) => new Promise((r) => setTimeout(r, m));
 
 async function getFolders(filepath: string, mainWindow: WebContents) {
   filepath = filepath + '\\';
-  // console.log('getfolder filepath', filepath);
   const dir = await fs.promises.readdir(filepath, { withFileTypes: true });
   const folders = dir.filter((item) => !/(^|\/)\.[^\/\.]/g.test(item.name));
-  const numFolders = folders.length > folderLimit ? folderLimit : folders.length;
+  const numFolders = folders.length;
 
   const start = Date.now();
 
-  for (let i = 0; i < numFolders; i++) {
-    const currentResult = folders[i];
-    if (currentResult.isDirectory()) {
-      //  console.log('recurse on', currentResult.parentPath + currentResult.name);
-      await getFolders(currentResult.parentPath + currentResult.name, mainWindow);
-    } else {
-      if (currentResult.isFile()) {
-        const type = path.extname(currentResult.name);
+  if (folderScanCount < folderLimit) {
+    for (let i = 0; i < numFolders; i++) {
+      const currentResult = folders[i];
+      if (currentResult.isDirectory()) {
+        await getFolders(currentResult.parentPath + currentResult.name, mainWindow);
+      } else {
+        if (currentResult.isFile()) {
+          //TODO: more audio file types
+          if (checkFileType(path, currentResult.name)) {
+            const currentHash = generateHash(currentResult.name);
+            //TODO: dont need to send folder? can only break when genre returns true?
+            const [artist, album] =
+              (await getDefaultGenres(currentResult.parentPath, currentHash)) ?? [];
 
-        if (type === '.mp3') {
-          //   console.log('get file info for', currentResult.parentPath);
+            if (artist && album) {
+              await getGenres(artist!!, album!!).then(async (result) => {
+                let totalGenres: string = '';
+                const image = result[0];
 
-          const currentHash = generateHash(currentResult.name);
-          //TODO: dont need to send folder? can only break when genre returns true?
-          const [artist, album] =
-            (await getDefaultGenres(currentResult.parentPath, currentHash)) ?? [];
+                if (result[1]) {
+                  totalGenres = result[1];
+                }
 
-          await getGenres(artist!!, album!!).then(async (result) => {
-            // console.log('genres loaded');
-            // console.log('result', result);
-            let newGenres: any;
-            if (result !== '') {
-              // console.log('send new genres to render');
-              // console.log(`title should be ${artist} - ${album}`);
-              // console.log('genres should be', result);
-              // mainWindow.send('recv-album', );
+                const saved = savedGenres.get(currentHash);
 
-              newGenres = result;
-            } else {
-              // console.log('send existing genres to render');
-              // console.log(`title should be ${artist} - ${album}`);
-              // console.log('genres should be', savedGenres.get(currentHash));
-              //  mainWindow.send('recv-album');
-              newGenres = savedGenres.get(currentHash);
+                if (saved != '') {
+                  if (totalGenres !== '') {
+                    totalGenres += '%';
+                  }
+
+                  totalGenres += saved;
+                }
+
+                mainWindow.send('recv-album', {
+                  title: `${artist} - ${album}`,
+                  genres: totalGenres,
+                  album_art: image
+                });
+
+                pathData.push({
+                  title: `${artist} - ${album}`,
+                  path: currentResult.parentPath
+                });
+
+                const curr = Date.now();
+                await sleep(1250 - (curr - start));
+              });
             }
 
-            mainWindow.send('recv-album', {
-              title: `${artist} - ${album}`,
-              genres: newGenres
-            });
-
-            //  albumData.push();
-            pathData.push({
-              title: `${artist} - ${album}`,
-              path: currentResult.parentPath
-            });
-
-            const curr = Date.now();
-            console.log(`${curr - start} ms elapsed`);
-            console.log(`waiting ${1000 - (curr - start)} more ms`);
-            await sleep(1000 - (curr - start));
-          });
-
-          break;
+            break;
+          }
         }
       }
     }
+  } else {
+    return false;
   }
+
+  return true;
 }
 
 //generator function to retrieve files in given folder
@@ -285,7 +306,7 @@ async function* getFiles(filepath: string) {
   for (let i = 0; i < length; i++) {
     const currentFile = entries[i];
     // only return files of type mp3 (more filetypes to be supported later)
-    if (path.extname(currentFile.name) === '.mp3') {
+    if (checkFileType(path, currentFile.name)) {
       yield { ...currentFile, path: filepath + currentFile.name };
     }
   }
@@ -318,30 +339,19 @@ async function saveGenres(
   ignored: Set<string>,
   userDataPath: string
 ) {
-  console.log('genreMap', genreMap);
-  console.log('folders', folders);
-
   for (const folder of folders) {
     const albumID = generateHash(folder.title);
     const genreMapEntry = genreMap.get(albumID);
-    console.log('genreMapEntry', genreMapEntry);
     if (genreMapEntry !== undefined) {
       if (genreMapEntry.size > 0) {
         const albumGenres = Array.from(genreMapEntry).join(',');
-        console.log('albumGenres', albumGenres);
-        console.log(`Saving ${folder.title}`);
-
-        //  const folderFiles = getFiles(`${folder.path}${folder.album}/`);
-        //  const fileCOunt = folderFiles.;
-
-        // console.log(`file length:`, folderFiles);
         let i = 0;
         for await (const file of getFiles(`${folder.path}`)) {
           if (EXIT_FLAG) {
             break;
           } else {
             if (file.name !== 'cover.jpg') {
-              console.log('Saving file #', i++);
+              //TODO: send (Saving file #', i++) message to renderer
               const blob = await openAsBlob(file.path);
               const arrayBuffer = await blob.arrayBuffer();
               const mp3tag = new MP3Tag(arrayBuffer);
@@ -352,8 +362,7 @@ async function saveGenres(
             }
           }
         }
-
-        console.log(`${folder.title} has been saved`);
+        //TODO: send (`${folder.title} has been saved`) message to renderer
       }
     }
   }
