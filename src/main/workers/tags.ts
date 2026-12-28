@@ -1,16 +1,15 @@
 import { openAsBlob } from 'node:fs';
 import MP3Tag from 'mp3tag.js';
-import * as cheerio from 'cheerio';
 import fs from 'fs';
 import path from 'path';
 import { workerData, parentPort } from 'worker_threads';
 import { WebContents } from 'electron';
 
-let read = 0;
-let currentAlbum = '';
-let currentArist = '';
+let myUrl = '';
+let myKey = '';
+let mySecret = '';
+
 let currentGenres = '';
-//let currentHash = -1;
 let mainWindow: WebContents;
 
 let EXIT_FLAG = false;
@@ -45,17 +44,15 @@ const pascalCase = (input: string): string => {
   return newString;
 };
 
-async function fetchURL(baseUrl, params, attempt) {
+async function fetchURL(baseUrl, params, attempt, key, secret) {
   // console.log('baseUrl', baseUrl);
   // console.log('params', params);
 
-  const key = 'DggAfNLHOQkhyRuYaUQJ';
-  const secret = 'NhXUmVrTiGfElZQpoHEKoDGyKZZSpmVS';
   const response = await fetch(`${baseUrl}${params}`, {
     method: 'GET',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
-      Authorization: `Discogs key=${key.trim()}, secret=${secret.trim()}`,
+      Authorization: `Discogs key=${key}, secret=${secret}`,
       'User-Agent': 'AutoTag/1.0.0 (contact: mitchgoertzen@gmail.com)'
     }
   });
@@ -67,45 +64,32 @@ async function fetchURL(baseUrl, params, attempt) {
   let tags: string[] = [];
 
   if (data.results.length > 0) {
-    //   console.log('data.results.length', data.results.length);
     const genres = data.results[0].genre;
     const styles = data.results[0].style;
-    // console.log('1');
-    // console.log('genres', genres);
-    // console.log('styles', styles);
-
     tags = Array.from(new Set<string>([...genres, ...styles]));
   } else if (attempt < 1) {
-    // console.log('2');
-    // console.log('attempt', attempt);
-    // console.log('retrying once');
     const newParams = params;
     newParams.set('type', 'release');
-    tags = await fetchURL(baseUrl, newParams, ++attempt);
+    tags = await fetchURL(baseUrl, newParams, ++attempt, key, secret);
   } else {
-    // console.log('3');
-    //console.log('failed', params);
+    //could not find genres, display in renderer
   }
 
-  // console.log('4');
   return tags;
 }
 
 // load data from given discogs link using their api
 async function loadWebpage(artist: string, album: string) {
-  const key = 'DggAfNLHOQkhyRuYaUQJ';
-  const secret = 'NhXUmVrTiGfElZQpoHEKoDGyKZZSpmVS';
-  const baseUrl = `http://api.discogs.com/database/search?`;
-  const params = new URLSearchParams({
-    type: 'master',
-    artist: artist,
-    release_title: album,
-    key: key.trim(),
-    secret: secret.trim()
-  });
-
   try {
-    let tags: string[] = await fetchURL(baseUrl, params, 0);
+    const params = new URLSearchParams({
+      type: 'master',
+      artist: artist,
+      release_title: album,
+      key: myKey,
+      secret: mySecret
+    });
+
+    let tags: string[] = await fetchURL(myUrl, params, 0, myKey, mySecret);
 
     const genres: string[] = [];
     if (tags !== undefined) {
@@ -130,24 +114,6 @@ async function loadWebpage(artist: string, album: string) {
     console.error('Main process fetch error:', error);
     throw error;
   }
-}
-
-//TODO: if more than one hyphen exists, save all version of artist - artist (eg. Dinosaur Pile-Up - albumname)
-
-// separate folder name into album and artist (only works for one format currently: 'Artist - Album')
-function parseFolderName(folder: string) {
-  let artist = '';
-
-  let c = folder.slice(0, 1);
-  do {
-    artist += c;
-    folder = folder.slice(1);
-    c = folder.slice(0, 1);
-  } while (c !== '-');
-
-  currentArist = artist.trim();
-  currentAlbum = folder.slice(1).trim();
-  console.log('album:', currentAlbum);
 }
 
 async function getGenres(artist: string, album: string) {
@@ -193,8 +159,6 @@ async function getDefaultGenres(filepath: string, folderHash: number) {
       // console.log('joined genres', existingGenres.join('%'));
 
       if (mp3tag.tags.v2) {
-        currentAlbum = mp3tag.tags.v2.TALB!!;
-        currentArist = mp3tag.tags.v2.TPE1!!;
         return [mp3tag.tags.v2.TPE1, mp3tag.tags.v2.TALB];
       }
     }
@@ -215,9 +179,13 @@ function loadJsonFile(dataPath: string) {
   }
 }
 
-async function run(window: WebContents, filePath: string, userDataPath: string) {
+async function run(window: WebContents, filePath: string, userDataPath: string, url, key, secret) {
   EXIT_FLAG = false;
   mainWindow = window;
+
+  myUrl = url;
+  myKey = key;
+  mySecret = secret;
 
   ignoredGenres = new Set(loadJsonFile(userDataPath));
   try {
@@ -263,11 +231,6 @@ async function getFolders(filepath: string, mainWindow: WebContents) {
           const [artist, album] =
             (await getDefaultGenres(currentResult.parentPath, currentHash)) ?? [];
 
-          // console.log('currentArist', artist);
-          // console.log('currentAlbum', album);
-          // console.log('currentHash', currentHash);
-          // console.log('savedGenres', savedGenres.get(currentHash));
-
           await getGenres(artist!!, album!!).then(async (result) => {
             // console.log('genres loaded');
             // console.log('result', result);
@@ -306,31 +269,9 @@ async function getFolders(filepath: string, mainWindow: WebContents) {
 
           break;
         }
-        //  console.log('\n');
       }
     }
   }
-
-  //TODO: deal with folders insde album (ie: disc 1 disc 2)
-  // for (let i = 0; i < numFolders && i < folderLimit; i++) {
-  //   const currFolder = folders[i];
-  //   folderPaths.push({ path: filepath, album: currFolder.name });
-
-  //   console.log('scanning', currFolder.name);
-  //   if (index++ === count) {
-  //     break;
-  //   }
-  //   //parseFolderName(currFolder.name);
-
-  //   currentHash = generateHash(currFolder.name);
-
-  //   await getDefaultGenres(`${filepath}${currFolder.name}/`);
-
-  //   console.log('currentArist', currentArist);
-  //   console.log('currentAlbum', currentAlbum);
-  //   console.log('savedGenres', savedGenres.get(currentHash));
-
-  // parentPort!!.postMessage(albumData);
 }
 
 //generator function to retrieve files in given folder

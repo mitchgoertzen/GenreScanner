@@ -55,7 +55,6 @@ code {
   height: 65vh;
   border: solid 1px var(--ev-c-green-1);
   margin-top: 20px;
-  margin-bottom: 20px;
   min-width: 400px;
   overflow-y: auto;
   overflow-x: auto;

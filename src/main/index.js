@@ -14,7 +14,6 @@ if (require('electron-squirrel-startup')) {
 }
 
 function createWindow() {
-  // Create the browser window.
   const mainWindow = new BrowserWindow({
     width: 1000,
     height: 744,
@@ -38,8 +37,6 @@ function createWindow() {
     return { action: 'deny' };
   });
 
-  // HMR for renderer base on electron-vite cli.
-  // Load the remote URL for development or the local html file for production.
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']);
   } else {
@@ -49,16 +46,9 @@ function createWindow() {
   return mainWindow;
 }
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
-  // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron');
 
-  // Default open or close DevTools by F12 in development
-  // and ignore CommandOrControl + R in production.
-  // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window);
   });
@@ -81,7 +71,9 @@ app.whenReady().then(() => {
     genreMap.set(id, albumGenres);
   };
 
+  //###########################
   // messages received from render thread
+  //###########################
 
   // add/remove genre from ignore list
   ipcMain.on('ignore-genre', (_event, value) => {
@@ -146,18 +138,31 @@ app.whenReady().then(() => {
     });
   });
 
-  // ipcMain.on('renderer-ready', (event) => {
-  //   const worker = new Worker('./tags.ts');
-
-  //   // Forward the worker's output to the renderer
-  //   worker.on('message', (albumData) => {
-  //     event.sender.send('recv-album', albumData);
-  //   });
-  // });
   // begin scanning albums in selected folder
   ipcMain.on('start-scan', () => {
     if (folderPath !== '') {
-      run(window.webContents, folderPath, app.getPath('userData')).then((response) => {
+      console.log('LOADED ENV:', import.meta.env);
+
+      if (!import.meta.env.MAIN_VITE_DISCOGS_URL) {
+        throw new Error('Missing API url!');
+      }
+
+      if (!import.meta.env.MAIN_VITE_DISCOGS_KEY) {
+        throw new Error('Missing API key!');
+      }
+
+      if (!import.meta.env.MAIN_VITE_DISCOGS_SECRET) {
+        throw new Error('Missing API secret!');
+      }
+
+      run(
+        window.webContents,
+        folderPath,
+        app.getPath('userData'),
+        import.meta.env.MAIN_VITE_DISCOGS_URL,
+        import.meta.env.MAIN_VITE_DISCOGS_KEY,
+        import.meta.env.MAIN_VITE_DISCOGS_SECRET
+      ).then((response) => {
         window.webContents.send('scan-complete', 'scan complete!');
 
         // for (let i = 0; i < response[0].length; i++) {
@@ -175,7 +180,7 @@ app.whenReady().then(() => {
 
   // during scan, update genres stored for respective album
   ipcMain.on('update-genre', (_event, value) => {
-    genreMap.set(value.album, value.genres);
+    genreMap.set(value.album, value.genres); //albumHash, genreArray
   });
 
   app.on('activate', function () {

@@ -3,6 +3,7 @@ import GenreWidget from '../widgets/genreWidget';
 import generateHash from '../../../util/util';
 import React from 'react';
 
+// electron variables
 declare global {
   interface Window {
     electron: any;
@@ -10,29 +11,22 @@ declare global {
   }
 }
 
-const genreSeparator = '%';
-
 function AlbumsScreen({ onEnd }) {
+  const genreSeparator = '%';
+
+  //###########################
+  // state values
+  //###########################
   const [scanComplete, setScanComplete] = useState<boolean>(false); // status of genre check for all albums
-  const [saveEnabled, setSaveEnabled] = useState<boolean>(false); // save button will only be enabled if at least 1 folder has been scanned
   const [saving, setSaving] = useState<boolean>(false); // saving genres to song files in progress
   const [scannedAlbums, setScannedAlbums] = useState<any>([]); // currently scanned albums
+  const [addingGenre, setAddingGenre] = useState<number>(-1); // new genre is being added to an album
+  const [editingGenre, setEditingGenre] = useState<number>(-1); // new genre is being added to an album
 
-  const [albumBeingEditing, setAlbumBeingEdited] = useState<number>(-1); // currently scanned albums
-
-  // remove white space from start of string
-  function ltrim(str: string) {
-    if (!str) return str;
-    return str.replace(/^\s+/g, '');
-  }
-
-  // remove white space from end of string
-  function rtrim(str: string) {
-    if (!str) return str;
-    return str.replace(/\s+$/g, '');
-  }
-
+  //###########################
   // callbacks for main thread
+  //###########################
+
   const ipcHandleUpdateGenres = (data: any) =>
     window.electron.ipcRenderer.send('update-genre', data);
 
@@ -50,9 +44,24 @@ function AlbumsScreen({ onEnd }) {
   const ipcHandleIgnoreGenre = (selectedGenre: string, willIgnore: boolean) =>
     window.electron.ipcRenderer.send('ignore-genre', { genre: selectedGenre, ignore: willIgnore });
 
+  //###########################
+  // local functions
+  //###########################
+
+  // remove white space from start of string
+  function ltrim(str: string) {
+    if (!str) return str;
+    return str.replace(/^\s+/g, '');
+  }
+
+  // remove white space from end of string
+  function rtrim(str: string) {
+    if (!str) return str;
+    return str.replace(/\s+$/g, '');
+  }
+
   const handleQuit = () => {
     setScanComplete(false);
-    setSaveEnabled(false);
     setSaving(false);
     setScannedAlbums([]);
     ipcHandleQuit();
@@ -60,8 +69,6 @@ function AlbumsScreen({ onEnd }) {
   };
 
   const handleSave = useCallback(() => {
-    console.log('scannedAlbums size', scannedAlbums.length);
-
     setSaving(true);
     ipcHandleSave();
   }, [scannedAlbums]);
@@ -70,77 +77,69 @@ function AlbumsScreen({ onEnd }) {
     (albumId: number, genreToAdd: string, previousAlbums: any[]) => {
       for (let i = 0; i < previousAlbums.length; i++) {
         if (albumId === previousAlbums[i].id) {
-          console.log('current album', previousAlbums[i]);
           const newGenres = [...previousAlbums[i].genres, genreToAdd];
           previousAlbums[i].genres = newGenres;
         }
       }
     },
-    [albumBeingEditing]
+    [addingGenre]
   );
 
-  const updateAlbums = useCallback(
-    (newAlbum: any) => {
-      // console.log('update albums');
-      // console.log('scannedAlbums size', scannedAlbums.length);
+  // when new album is scanned, add to album local data to trigger re-render of album list
+  const updateAlbums = useCallback((newAlbum: any) => {
+    let genreArray = [];
 
-      let genreArray = [];
+    //split genre string 'genre 1%genre 2%genre3%etc...' into array
+    if (newAlbum.genres) {
+      genreArray = newAlbum.genres.split(genreSeparator);
+    }
 
-      // console.log('album.genres', album.genres);
-      if (newAlbum.genres) {
-        genreArray = newAlbum.genres.split(genreSeparator);
-        //  console.log('genreArray', genreArray);
-      }
+    //create id hash for album
+    const id = generateHash(newAlbum.title);
 
-      console.log('newAlbum.title', newAlbum.title);
-      //create id has for album
-      const id = generateHash(newAlbum.title);
-      // remove any whitespace from start of genre title
-      const formattedArray = genreArray.map((item) => (item[0] === ' ' ? ltrim(item) : item));
-      // currentAlbums.push();
-      ipcHandleUpdateGenres({ album: id, genres: new Set(formattedArray) });
-      if (!saveEnabled) {
-        setSaveEnabled(true);
-      }
-      setScannedAlbums((prevAlbums: any[]) => {
-        return [...prevAlbums, { id: id, title: newAlbum.title, genres: formattedArray }];
-      });
-    },
-    [saveEnabled]
-  );
+    // remove any whitespace from start of genre title
+    const formattedArray = genreArray.map((item) => (item[0] === ' ' ? ltrim(item) : item));
 
-  useEffect(() => {
-    window.api.onScanComplete(() => {
-      setScanComplete(true);
+    //add new genres to genreMap in main thread
+    ipcHandleUpdateGenres({ album: id, genres: new Set(formattedArray) });
+
+    //updating scanned albums to include new album
+    setScannedAlbums((prevAlbums: any[]) => {
+      return [...prevAlbums, { id: id, title: newAlbum.title, genres: formattedArray }];
     });
   }, []);
 
-  // const handleNewAlbums = useCallback(
-  //   (newAlbum: any) => {
-  //     console.log('newAlbum', newAlbum);
-  //     console.log('scannedAlbums', scannedAlbums);
-  //     const currentAlbums = [...scannedAlbums];
-  //     updateAlbums(newAlbum, currentAlbums);
-  //   },
-  //   [scannedAlbums]
-  // );
+  //###########################
+  // listeners
+  //###########################
 
-  useEffect(() => {
-    //  console.log('useEffect');
-    const receiveAlbum = window.api.onReceiveAlbum((newAlbum: any) => {
-      updateAlbums(newAlbum);
-      console.log('\n');
-    });
-
-    return receiveAlbum;
-  }, [scannedAlbums]);
-
+  // listening for save completed call from api
   useEffect(() => {
     window.api.onSaveComplete(() => {
       setSaving(false);
     });
   }, []);
 
+  // listening for scan completed call from api
+  useEffect(() => {
+    window.api.onScanComplete(() => {
+      setScanComplete(true);
+    });
+  }, []);
+
+  // listening for new album scanned call from api
+  useEffect(() => {
+    const receiveAlbum = window.api.onReceiveAlbum((newAlbum: any) => {
+      updateAlbums(newAlbum);
+    });
+    return receiveAlbum;
+  }, [scannedAlbums]);
+
+  //###########################
+  //render functions
+  //###########################
+
+  // rendering 'buttons' for all genres of each album
   const renderGenres = useCallback(
     (genres: string[], albumID: number) => {
       return (
@@ -155,17 +154,15 @@ function AlbumsScreen({ onEnd }) {
         >
           <div
             key={albumID + '_adder'}
-            style={{ marginRight: albumBeingEditing === albumID ? '4.75rem' : '' }}
+            style={{ marginRight: addingGenre === albumID ? '4.75rem' : '' }}
           >
             <GenreWidget
               adder={true}
               title={'+'}
               onEditGenre={(isEditing: boolean) => {
-                setAlbumBeingEdited(isEditing ? albumID : -1);
+                setAddingGenre(isEditing ? albumID : -1);
               }}
               onAddGenre={(newGenre: string) => {
-                console.log('new genre in render function:', newGenre);
-                console.log('albumID:', albumID);
                 handleUpdateAlbumGenres(albumID, newGenre, scannedAlbums);
               }}
             />
@@ -187,9 +184,10 @@ function AlbumsScreen({ onEnd }) {
         </div>
       );
     },
-    [albumBeingEditing, scannedAlbums]
+    [addingGenre, scannedAlbums]
   );
 
+  // rendering row to display each scanned album
   const renderAlbums = useCallback(() => {
     return scannedAlbums.map(({ id, title, genres }) => (
       <div key={id} className="listRow" style={{}}>
@@ -223,7 +221,7 @@ function AlbumsScreen({ onEnd }) {
     <div className="scan">
       <div className="text">{scanComplete ? 'scan complete' : 'scanning...'}</div>
 
-      <div className="container">
+      <div className="container" style={{ marginBottom: 10 }}>
         {saving && (
           <div className="save-overlay">
             <div className="loader" />
@@ -242,18 +240,27 @@ function AlbumsScreen({ onEnd }) {
             <div className="centre">
               {scanComplete && 'select genres to keep, or right click to permanently ignore'}
             </div>
-            <div className="list" style={{ display: 'table' }}>
+            <div className="list" style={{ display: 'table', paddingRight: '1.25rem' }}>
               {renderAlbums()}
             </div>
           </div>
         </div>
-      </div>
-      <div className="action">
-        <button
-          type="button"
-          disabled={!saveEnabled || saving || !scanComplete}
-          onClick={handleSave}
+
+        <div
+          style={{
+            display: 'flex',
+            alignContent: 'center',
+            justifyContent: 'center',
+            height: 20
+          }}
         >
+          {addingGenre > -1 && <div> [press enter to add new genre]</div>}
+        </div>
+      </div>
+
+      <div className="action">
+        {/* save button will only be enabled if all folders have been scanned */}
+        <button type="button" disabled={saving || !scanComplete} onClick={handleSave}>
           Save
         </button>
       </div>
