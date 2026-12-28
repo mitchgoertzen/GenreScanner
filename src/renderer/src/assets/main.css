@@ -56,8 +56,10 @@ code {
   border: solid 1px var(--ev-c-green-1);
   margin-top: 20px;
   min-width: 400px;
-  overflow-y: auto;
+  overflow-y: scroll;
   overflow-x: auto;
+  scrollbar-width: 5%;
+  scrollbar-color: var(--ev-c-green-1);
 }
 
 .save-overlay {
