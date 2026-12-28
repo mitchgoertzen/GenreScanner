@@ -168,9 +168,8 @@ async function getDefaultGenres(filepath: string, folderHash: number) {
         let genreString: string = '';
 
         if (existingGenres) {
-          genreString = existingGenres?.replace(',', '%');
+          genreString = existingGenres?.replaceAll(',', '%');
         }
-        console.log('existingGenres', existingGenres);
         savedGenres.set(folderHash, genreString);
         return [artist, album];
       } else {
@@ -245,7 +244,6 @@ async function getFolders(filepath: string, mainWindow: WebContents) {
         if (currentResult.isFile()) {
           //TODO: more audio file types
           if (checkFileType(path, currentResult.name)) {
-            console.log('\n');
             const currentHash = generateHash(currentResult.name);
             //TODO: dont need to send folder? can only break when genre returns true?
             const [artist, album] =
@@ -253,18 +251,29 @@ async function getFolders(filepath: string, mainWindow: WebContents) {
 
             if (artist && album) {
               await getGenres(artist!!, album!!).then(async (result) => {
-                let newGenres: any;
+                let newGenres: string = '';
                 const image = result[0];
 
-                if (result[1] !== '') {
+                if (result[1]) {
                   newGenres = result[1];
                 }
-                console.log('newGenres', newGenres);
-                console.log('savedGenres.get(currentHash)', savedGenres.get(currentHash));
-                // const totalGenres = new Set([...newGenres, ...savedGenres.get(currentHash)]);
+                // console.log('newGenres', newGenres);
+                // console.log('savedGenres.get(currentHash)', savedGenres.get(currentHash));
+                let totalGenres = newGenres;
+
+                const saved = savedGenres.get(currentHash);
+
+                if (saved != '') {
+                  if (totalGenres !== '') {
+                    totalGenres += '%';
+                  }
+
+                  totalGenres += saved;
+                }
+
                 mainWindow.send('recv-album', {
                   title: `${artist} - ${album}`,
-                  genres: `${newGenres}%${savedGenres.get(currentHash)}`,
+                  genres: totalGenres,
                   album_art: image
                 });
 

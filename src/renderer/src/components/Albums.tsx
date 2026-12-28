@@ -100,14 +100,21 @@ function AlbumsScreen({ onEnd }) {
     // remove any whitespace from start of genre title
     const formattedArray = genreArray.map((item) => (item[0] === ' ' ? ltrim(item) : item));
 
+    const genreSet = new Set([...formattedArray]);
+
     //add new genres to genreMap in main thread
-    ipcHandleUpdateGenres({ album: id, genres: new Set(formattedArray) });
+    ipcHandleUpdateGenres({ album: id, genres: genreSet });
 
     //updating scanned albums to include new album
     setScannedAlbums((prevAlbums: any[]) => {
       return [
         ...prevAlbums,
-        { id: id, title: newAlbum.title, genres: formattedArray, album_art: newAlbum.album_art }
+        {
+          id: id,
+          title: newAlbum.title,
+          genres: Array.from(genreSet),
+          album_art: newAlbum.album_art
+        }
       ];
     });
   }, []);
