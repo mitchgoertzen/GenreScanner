@@ -404,8 +404,8 @@ code {
 
 /* Scrollbar styles */
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 5%;
+  height: 5px;
   background-color: #00000000;
 }
 

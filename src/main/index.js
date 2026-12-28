@@ -141,8 +141,6 @@ app.whenReady().then(() => {
   // begin scanning albums in selected folder
   ipcMain.on('start-scan', () => {
     if (folderPath !== '') {
-      console.log('LOADED ENV:', import.meta.env);
-
       if (!import.meta.env.MAIN_VITE_DISCOGS_URL) {
         throw new Error('Missing API url!');
       }
