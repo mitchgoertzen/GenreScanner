@@ -15,7 +15,7 @@ let mainWindow: WebContents;
 let EXIT_FLAG = false;
 
 //TODO: env or global variables
-const allowedFileTypes = ['.mp3', '.flac', '.aac', '.wav'];
+let allowedFileTypes: string[] = [];
 const genreSeparator = '%';
 
 let ignoredGenres = new Set();
@@ -29,7 +29,8 @@ var savedGenres = new Map();
 const sleep = (m) => new Promise((r) => setTimeout(r, m));
 
 const checkFileType = (path: path.PlatformPath, fileName: string) => {
-  return allowedFileTypes.includes(path.extname(fileName));
+  const type = path.extname(fileName);
+  return allowedFileTypes.includes(type.slice(1));
 };
 
 const generateHash = (input: string): number => {
@@ -59,21 +60,24 @@ async function fetchURL(baseUrl, params, attempt, key, secret) {
   });
 
   const data = await response.json();
-  let tags: string[] = [];
+  let image: string | undefined = '';
+  let tags: string[] | undefined = [];
 
   if (data.results.length > 0) {
     const genres = data.results[0].genre;
     const styles = data.results[0].style;
+    image = data.results[0].thumb;
     tags = Array.from(new Set<string>([...genres, ...styles]));
   } else if (attempt < 1) {
     const newParams = params;
     newParams.set('type', 'release');
-    tags = await fetchURL(baseUrl, newParams, ++attempt, key, secret);
+    image = data.results[0].thumb;
+    [image, tags] = await fetchURL(baseUrl, newParams, ++attempt, key, secret);
   } else {
     //could not find genres, display in renderer
   }
 
-  return tags;
+  return [image, tags];
 }
 
 // load data from given discogs link using their api
@@ -87,7 +91,7 @@ async function loadWebpage(artist: string, album: string) {
       secret: mySecret
     });
 
-    let tags: string[] = await fetchURL(myUrl, params, 0, myKey, mySecret);
+    const [image, tags] = await fetchURL(myUrl, params, 0, myKey, mySecret);
 
     const genres: string[] = [];
     if (tags !== undefined) {
@@ -105,7 +109,7 @@ async function loadWebpage(artist: string, album: string) {
       }
     }
 
-    return genres;
+    return [image, genres];
   } catch (error) {
     console.error('Main process fetch error:', error);
     throw error;
@@ -114,21 +118,24 @@ async function loadWebpage(artist: string, album: string) {
 
 async function getGenres(artist: string, album: string) {
   let newGenres = '';
+  let image = '';
 
   await loadWebpage(artist, album).then((data) => {
     currentGenres = '';
-    data.sort();
-    for (let i = 0; i < data.length; i++) {
+    image = data[0];
+    const genreResults = data[1];
+    genreResults.sort();
+    for (let i = 0; i < genreResults.length; i++) {
       if (i > 0) {
         currentGenres += genreSeparator;
       }
-      currentGenres += data[i].trim();
+      currentGenres += genreResults[i].trim();
     }
 
     newGenres = currentGenres;
   });
 
-  return newGenres;
+  return [image, newGenres];
 }
 
 async function getDefaultGenres(filepath: string, folderHash: number) {
@@ -168,12 +175,15 @@ async function run(
   window: WebContents,
   filePath: string,
   userDataPath: string,
+  allowedTypes: string[],
   url: string,
   key: string,
   secret: string
 ) {
   EXIT_FLAG = false;
   mainWindow = window;
+
+  allowedFileTypes = allowedTypes;
 
   myUrl = url;
   myKey = key;
@@ -216,7 +226,8 @@ async function getFolders(filepath: string, mainWindow: WebContents) {
 
           await getGenres(artist!!, album!!).then(async (result) => {
             let newGenres: any;
-            if (result !== '') {
+            const image = result[0];
+            if (result[1] !== '') {
               newGenres = result;
             } else {
               newGenres = savedGenres.get(currentHash);
@@ -224,7 +235,8 @@ async function getFolders(filepath: string, mainWindow: WebContents) {
 
             mainWindow.send('recv-album', {
               title: `${artist} - ${album}`,
-              genres: newGenres
+              genres: newGenres,
+              album_art: image
             });
 
             pathData.push({

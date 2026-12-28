@@ -440,6 +440,12 @@ code {
   }
 }
 
+.album_art {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: aquamarine;
+}
 .centre {
   display: flex;
   flex: 1;

@@ -105,7 +105,10 @@ function AlbumsScreen({ onEnd }) {
 
     //updating scanned albums to include new album
     setScannedAlbums((prevAlbums: any[]) => {
-      return [...prevAlbums, { id: id, title: newAlbum.title, genres: formattedArray }];
+      return [
+        ...prevAlbums,
+        { id: id, title: newAlbum.title, genres: formattedArray, album_art: newAlbum.album_art }
+      ];
     });
   }, []);
 
@@ -189,7 +192,7 @@ function AlbumsScreen({ onEnd }) {
 
   // rendering row to display each scanned album
   const renderAlbums = useCallback(() => {
-    return scannedAlbums.map(({ id, title, genres }) => (
+    return scannedAlbums.map(({ id, title, genres, album_art }) => (
       <div key={id} className="listRow" style={{}}>
         <div
           className="textTwo"
@@ -198,11 +201,35 @@ function AlbumsScreen({ onEnd }) {
             alignContent: 'center',
             display: 'table-cell',
             width: '250px',
-            paddingRight: '10px',
+            paddingRight: 10,
+            paddingLeft: 10,
             minWidth: '250px'
           }}
         >
-          {title}
+          <div
+            style={{
+              flexDirection: 'row',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}
+          >
+            <div className="album_art">
+              {album_art === '' ? (
+                <div style={{ width: 60 }} />
+              ) : (
+                <img style={{ width: 60 }} src={album_art} alt="Loaded from web" />
+              )}
+            </div>
+            <div
+              className="centre"
+              style={{
+                paddingLeft: 10
+              }}
+            >
+              {title}
+            </div>
+          </div>
         </div>
 
         <div
