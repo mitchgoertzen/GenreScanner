@@ -6,6 +6,10 @@ import path from 'path';
 import { workerData, parentPort } from 'worker_threads';
 import { WebContents } from 'electron';
 
+const myUrl: string = process.env.DISCOGS_URL!!;
+const myKey: string = process.env.DISCOGS_KEY!!;
+const mySecret: string = process.env.DISCOGS_SECRET!!;
+
 let read = 0;
 let currentAlbum = '';
 let currentArist = '';
@@ -49,13 +53,11 @@ async function fetchURL(baseUrl, params, attempt) {
   // console.log('baseUrl', baseUrl);
   // console.log('params', params);
 
-  const key = 'DggAfNLHOQkhyRuYaUQJ';
-  const secret = 'NhXUmVrTiGfElZQpoHEKoDGyKZZSpmVS';
   const response = await fetch(`${baseUrl}${params}`, {
     method: 'GET',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
-      Authorization: `Discogs key=${key.trim()}, secret=${secret.trim()}`,
+      Authorization: `Discogs key=${myKey}, secret=${mySecret}`,
       'User-Agent': 'AutoTag/1.0.0 (contact: mitchgoertzen@gmail.com)'
     }
   });
@@ -93,19 +95,16 @@ async function fetchURL(baseUrl, params, attempt) {
 
 // load data from given discogs link using their api
 async function loadWebpage(artist: string, album: string) {
-  const key = 'DggAfNLHOQkhyRuYaUQJ';
-  const secret = 'NhXUmVrTiGfElZQpoHEKoDGyKZZSpmVS';
-  const baseUrl = `http://api.discogs.com/database/search?`;
   const params = new URLSearchParams({
     type: 'master',
     artist: artist,
     release_title: album,
-    key: key.trim(),
-    secret: secret.trim()
+    key: myKey,
+    secret: mySecret
   });
 
   try {
-    let tags: string[] = await fetchURL(baseUrl, params, 0);
+    let tags: string[] = await fetchURL(myUrl, params, 0);
 
     const genres: string[] = [];
     if (tags !== undefined) {
