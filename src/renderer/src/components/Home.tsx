@@ -14,10 +14,10 @@ declare global {
 }
 
 function HomeScreen({ onStart }) {
-  const [selectedFolders, setSelectedFolders] = useState([]); // root folder where albums are stored
-  const [folderError, setFolderError] = useState(false); // error status of selected folder (ie. nothing selected)
-  const [selectDirectory, setSelectDirectory] = useState(false); // error status of selected folder (ie. nothing selected)
-  const [showSelectedFolders, setShowSelectedFolders] = useState(false); // error status of selected folder (ie. nothing selected)
+  const [selectedFolders, setSelectedFolders] = useState<string[]>([]); // root folder where albums are stored
+  const [folderError, setFolderError] = useState<boolean>(false); // error status of selected folder (ie. nothing selected)
+  const [selectDirectory, setSelectDirectory] = useState<boolean>(false); // error status of selected folder (ie. nothing selected)
+  const [showSelectedFolders, setShowSelectedFolders] = useState<boolean>(false); // error status of selected folder (ie. nothing selected)
 
   // send messages to main thread
   const ipcHandleFiles = () => window.electron.ipcRenderer.send('open-file-browser');
@@ -30,7 +30,6 @@ function HomeScreen({ onStart }) {
   // begin folder scan
   const handleStart = useCallback(() => {
     if (selectedFolders.length > 0) {
-      console.log('selected folders:', selectedFolders);
       onStart(); // execute parent callback
       ipcHandleStart(); // send message to main thread
     } else {

@@ -279,7 +279,6 @@ function AlbumsScreen({ onEnd }) {
             </div>
           </div>
         </div>
-
         <div
           style={{
             display: 'flex',
@@ -288,7 +287,7 @@ function AlbumsScreen({ onEnd }) {
             height: 20
           }}
         >
-          {addingGenre > -1 && <div> [press enter to add new genre]</div>}
+          {addingGenre !== -1 && <div> [press enter to add new genre]</div>}
         </div>
       </div>
 

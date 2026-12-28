@@ -77,7 +77,6 @@ async function fetchURL(baseUrl, params, attempt, key, secret) {
     [image, tags] = await fetchURL(baseUrl, newParams, ++attempt, key, secret);
   } else {
     //could not find genres, display in renderer
-    console.log('cannot load results', data);
   }
 
   return [image, tags];
@@ -251,15 +250,12 @@ async function getFolders(filepath: string, mainWindow: WebContents) {
 
             if (artist && album) {
               await getGenres(artist!!, album!!).then(async (result) => {
-                let newGenres: string = '';
+                let totalGenres: string = '';
                 const image = result[0];
 
                 if (result[1]) {
-                  newGenres = result[1];
+                  totalGenres = result[1];
                 }
-                // console.log('newGenres', newGenres);
-                // console.log('savedGenres.get(currentHash)', savedGenres.get(currentHash));
-                let totalGenres = newGenres;
 
                 const saved = savedGenres.get(currentHash);
 
