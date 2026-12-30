@@ -53,7 +53,6 @@ function HomeScreen({ onStart }) {
   });
 
   const renderSelectedFolders = useCallback(() => {
-    console.log('selectedFolders', selectedFolders.length);
     return selectedFolders.map((folder) => (
       <div key={folder} style={{ fontSize: '14px' }}>
         {folder}
