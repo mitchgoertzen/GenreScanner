@@ -1,5 +1,5 @@
 {
-  "name": "Genre Scanner",
+  "name": "GenreScanner",
   "version": "0.7.1",
   "description": "An application for updating genre tags on music files",
   "main": "./dist/main/index.js",
