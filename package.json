@@ -1,6 +1,6 @@
 {
-  "name": "genrescanner",
-  "version": "0.7.0",
+  "name": "Genre Scanner",
+  "version": "0.7.1",
   "description": "An application for updating genre tags on music files",
   "main": "./dist/main/index.js",
   "author": "https://github.com/mitchgoertzen",
