@@ -56,7 +56,7 @@ app.whenReady().then(() => {
   const window = createWindow();
   const genreMap = new Map();
   const ignoredGenres = new Set();
-  const allowedFileTypes = ['mp3', 'wav', 'm4a', 'flac', '.aac'];
+  const allowedFileTypes = ['mp3', 'wav', 'm4a', 'flac', 'aac'];
 
   let folderPaths = [];
   let folderPath = '';
@@ -157,7 +157,6 @@ app.whenReady().then(() => {
         window.webContents,
         folderPath,
         app.getPath('userData'),
-        allowedFileTypes,
         import.meta.env.MAIN_VITE_DISCOGS_URL,
         import.meta.env.MAIN_VITE_DISCOGS_KEY,
         import.meta.env.MAIN_VITE_DISCOGS_SECRET

@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { workerData, parentPort } from 'worker_threads';
 import { WebContents } from 'electron';
+import { useCallback } from 'react';
 
 let myUrl = '';
 let myKey = '';
@@ -15,7 +16,7 @@ let mainWindow: WebContents;
 let EXIT_FLAG = false;
 
 //TODO: env or global variables
-let allowedFileTypes: string[] = [];
+const allowedFileTypes = ['mp3', 'wav', 'm4a', 'flac', 'aac'];
 const genreSeparator = '%';
 
 let ignoredGenres = new Set();
@@ -31,6 +32,7 @@ const sleep = (m) => new Promise((r) => setTimeout(r, m));
 
 const checkFileType = (path: path.PlatformPath, fileName: string) => {
   const type = path.extname(fileName);
+
   return allowedFileTypes.includes(type.slice(1));
 };
 
@@ -63,6 +65,7 @@ async function fetchURL(baseUrl, params, attempt, key, secret) {
   const data = await response.json();
   let image: string | undefined = '';
   let tags: string[] | undefined = [];
+  // console.log('data', data);
 
   if (data.results && data.results.length > 0) {
     const genres = data.results[0].genre;
@@ -194,15 +197,12 @@ async function run(
   window: WebContents,
   filePath: string,
   userDataPath: string,
-  allowedTypes: string[],
   url: string,
   key: string,
   secret: string
 ) {
   EXIT_FLAG = false;
   mainWindow = window;
-
-  allowedFileTypes = allowedTypes;
 
   myUrl = url;
   myKey = key;
@@ -212,7 +212,6 @@ async function run(
   try {
     pathData = [];
     savedGenres = new Map();
-
     for (let i = 0; i < filePath.length; i++) {
       if (!(await getFolders(filePath[i], mainWindow))) {
         break;
